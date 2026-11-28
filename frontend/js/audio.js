@@ -1,3 +1,11 @@
+/**
+ * audio.js
+ * --------
+ * Web Audio synthesizer providing synthwave background music (BGM)
+ * and procedural sound effects (countdown beeps, wall impact recoil,
+ * and victory fanfare) with volume and mute controls.
+ */
+
 class SoundSystem {
   constructor() {
     this.ctx = null;
@@ -19,6 +27,39 @@ class SoundSystem {
     if (this.ctx && this.ctx.state === 'suspended') {
       this.ctx.resume().catch(() => {});
     }
+  }
+
+  _playTone(frequency, duration, type = 'sine', peakGain = 0.35, endFrequency = null) {
+    if (peakGain <= 0.001) return;
+    this.init();
+    if (!this.ctx) return;
+
+    try {
+      if (this.ctx.state === 'suspended') {
+        this.ctx.resume().catch(() => {});
+      }
+      if (this.ctx.state !== 'running' && endFrequency !== null) {
+        // Allow user-triggered SFX to schedule immediately while resuming
+      }
+
+      const now = this.ctx.currentTime;
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+
+      osc.type = type;
+      osc.frequency.setValueAtTime(frequency, now);
+      if (endFrequency !== null) {
+        osc.frequency.exponentialRampToValueAtTime(endFrequency, now + duration);
+      }
+
+      gain.gain.setValueAtTime(peakGain, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+
+      osc.connect(gain);
+      gain.connect(this.ctx.destination);
+      osc.start(now);
+      osc.stop(now + duration + 0.01);
+    } catch (e) {}
   }
 
   setBgmEnabled(enabled) {
@@ -52,24 +93,9 @@ class SoundSystem {
       if (!this.bgmEnabled || this.bgmVol <= 0.01) return;
       if (!this.ctx || this.ctx.state !== 'running') return;
 
-      try {
-        const freq = bassNotes[this.bgmStep % bassNotes.length];
-        this.bgmStep++;
-
-        const osc = this.ctx.createOscillator();
-        const gain = this.ctx.createGain();
-        osc.type = 'triangle';
-        osc.frequency.setValueAtTime(freq, this.ctx.currentTime);
-
-        const level = this.bgmVol * 0.14;
-        gain.gain.setValueAtTime(level, this.ctx.currentTime);
-        gain.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + 0.22);
-
-        osc.connect(gain);
-        gain.connect(this.ctx.destination);
-        osc.start();
-        osc.stop(this.ctx.currentTime + 0.23);
-      } catch (e) {}
+      const freq = bassNotes[this.bgmStep % bassNotes.length];
+      this.bgmStep++;
+      this._playTone(freq, 0.22, 'triangle', this.bgmVol * 0.14);
     }, 260);
   }
 
@@ -82,41 +108,12 @@ class SoundSystem {
 
   playBeep(frequency, duration, type = 'sine') {
     if (!this.sfxEnabled || this.sfxVol <= 0.01) return;
-    this.init();
-    if (!this.ctx) return;
-    try {
-      if (this.ctx.state === 'suspended') this.ctx.resume();
-      const osc = this.ctx.createOscillator();
-      const gain = this.ctx.createGain();
-      osc.type = type;
-      osc.frequency.setValueAtTime(frequency, this.ctx.currentTime);
-      gain.gain.setValueAtTime(this.sfxVol * 0.35, this.ctx.currentTime);
-      gain.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + duration);
-      osc.connect(gain);
-      gain.connect(this.ctx.destination);
-      osc.start();
-      osc.stop(this.ctx.currentTime + duration);
-    } catch (e) {}
+    this._playTone(frequency, duration, type, this.sfxVol * 0.35);
   }
 
   playRecoilImpact() {
     if (!this.sfxEnabled || this.sfxVol <= 0.01) return;
-    this.init();
-    if (!this.ctx) return;
-    try {
-      if (this.ctx.state === 'suspended') this.ctx.resume();
-      const osc = this.ctx.createOscillator();
-      const gain = this.ctx.createGain();
-      osc.type = 'sawtooth';
-      osc.frequency.setValueAtTime(140, this.ctx.currentTime);
-      osc.frequency.exponentialRampToValueAtTime(32, this.ctx.currentTime + 0.16);
-      gain.gain.setValueAtTime(this.sfxVol * 0.45, this.ctx.currentTime);
-      gain.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + 0.16);
-      osc.connect(gain);
-      gain.connect(this.ctx.destination);
-      osc.start();
-      osc.stop(this.ctx.currentTime + 0.16);
-    } catch (e) {}
+    this._playTone(140, 0.16, 'sawtooth', this.sfxVol * 0.45, 32);
   }
 
   playVictoryFanfare() {
