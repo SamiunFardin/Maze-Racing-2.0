@@ -24,10 +24,18 @@ from backend.database import (
 app = FastAPI(title="Turbo Maze Racer API")
 
 
+def _require_user(username: str | None) -> dict:
+    if not username or username not in USERS_DB:
+        raise HTTPException(status_code=404, detail="User not found")
+    return USERS_DB[username]
+
+
 def _record_user_payout_notification(username: str, source_label: str, rank: int, coins: int):
     if username not in USERS_DB or coins <= 0:
         return
-    credit_user_coins(username, coins, count_as_earning=True)
+    user = USERS_DB[username]
+    user["coins"] = user.get("coins", 100) + coins
+    user["lifetime_earnings"] = user.get("lifetime_earnings", 0) + coins
     REWARD_STATE["recent_payouts"].setdefault(username, []).append({
         "source": source_label,
         "rank": rank,
@@ -168,10 +176,7 @@ async def complete_campaign(request: Request):
     is_night_drive = bool(data.get("is_night_drive", False))
     grid_size = int(data.get("grid_size", 25))
 
-    if username not in USERS_DB:
-        raise HTTPException(status_code=404, detail="User not found")
-
-    user = USERS_DB[username]
+    user = _require_user(username)
     earned_coins = 0
     today_str = str(datetime.date.today())
 
@@ -224,18 +229,12 @@ async def upgrade_stat(request: Request):
     username = data.get("username")
     stat_name = data.get("stat_name")
 
-    if username not in USERS_DB:
-        raise HTTPException(status_code=404, detail="User not found")
-
-    user = USERS_DB[username]
+    user = _require_user(username)
     if user["coins"] < 10:
         raise HTTPException(status_code=400, detail="Not enough coins! Upgrades cost 10 coins.")
 
     if stat_name in user["stats"]:
         st = user["stats"][stat_name]
-        if stat_name == "turning":
-            st["max"] = 0.5
-            st["step"] = 0.001
         if st["unlocked"] < st["max"]:
             credit_user_coins(username, -10, count_as_earning=False)
             st["unlocked"] = round(min(st["max"], st["unlocked"] + st["step"]), 4)
@@ -258,15 +257,9 @@ async def tune_stat(request: Request):
     stat_name = data.get("stat_name")
     val = float(data.get("value"))
 
-    if username not in USERS_DB:
-        raise HTTPException(status_code=404, detail="User not found")
-
-    user = USERS_DB[username]
+    user = _require_user(username)
     if stat_name in user["stats"]:
         st = user["stats"][stat_name]
-        if stat_name == "turning":
-            st["max"] = 0.5
-            st["step"] = 0.001
         if val <= st["unlocked"]:
             st["current"] = val
             save_database_state()
