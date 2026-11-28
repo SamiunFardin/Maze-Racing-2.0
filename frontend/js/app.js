@@ -21,6 +21,26 @@ let pendingJoinPayload = null;
 
 // Fault-tolerant storage wrapper: tries localStorage first, falls back safely if restricted
 const _memoryStorageFallback = new Map();
+const _WINDOW_STATE_PREFIX = '__TM_STATE__:';
+
+function _readWindowState() {
+  try {
+    if (window.name && window.name.startsWith(_WINDOW_STATE_PREFIX)) {
+      return JSON.parse(window.name.slice(_WINDOW_STATE_PREFIX.length)) || {};
+    }
+  } catch (err) {
+    // Ignore malformed window.name
+  }
+  return {};
+}
+
+function _writeWindowState(stateObj) {
+  try {
+    window.name = _WINDOW_STATE_PREFIX + JSON.stringify(stateObj);
+  } catch (err) {
+    // Ignore window.name serialization limits
+  }
+}
 
 function safeStorageGet(key) {
   try {
@@ -31,15 +51,9 @@ function safeStorageGet(key) {
   } catch (err) {
     // localStorage restricted or unavailable
   }
-  try {
-    if (window.name && window.name.startsWith('__TM_STATE__:')) {
-      const parsed = JSON.parse(window.name.slice('__TM_STATE__:'.length));
-      if (parsed && Object.prototype.hasOwnProperty.call(parsed, key)) {
-        return parsed[key];
-      }
-    }
-  } catch (err) {
-    // Ignore malformed window.name
+  const winState = _readWindowState();
+  if (Object.prototype.hasOwnProperty.call(winState, key)) {
+    return winState[key];
   }
   return _memoryStorageFallback.has(key) ? _memoryStorageFallback.get(key) : null;
 }
@@ -54,16 +68,9 @@ function safeStorageSet(key, value) {
   } catch (err) {
     // Fallback to window.name & memory when localStorage is blocked
   }
-  try {
-    let currentObj = {};
-    if (window.name && window.name.startsWith('__TM_STATE__:')) {
-      currentObj = JSON.parse(window.name.slice('__TM_STATE__:'.length)) || {};
-    }
-    currentObj[key] = strVal;
-    window.name = '__TM_STATE__:' + JSON.stringify(currentObj);
-  } catch (err) {
-    // Ignore window.name serialization limits
-  }
+  const winState = _readWindowState();
+  winState[key] = strVal;
+  _writeWindowState(winState);
 }
 
 function safeStorageRemove(key) {
@@ -75,15 +82,30 @@ function safeStorageRemove(key) {
   } catch (err) {
     // Ignore restricted storage
   }
-  try {
-    if (window.name && window.name.startsWith('__TM_STATE__:')) {
-      const currentObj = JSON.parse(window.name.slice('__TM_STATE__:'.length)) || {};
-      delete currentObj[key];
-      window.name = '__TM_STATE__:' + JSON.stringify(currentObj);
-    }
-  } catch (err) {
-    // Ignore
-  }
+  const winState = _readWindowState();
+  delete winState[key];
+  _writeWindowState(winState);
+}
+
+function hideAllModals(exceptIds = []) {
+  const skip = new Set(exceptIds);
+  document.querySelectorAll('[id^="modal-"]').forEach((m) => {
+    if (!skip.has(m.id)) m.classList.add('hidden');
+  });
+}
+
+function resetMultiplayerClientState() {
+  window.currentRoomId = null;
+  window.mpRaceStartTs = null;
+  multiplayerGhosts = {};
+}
+
+function exitToMainMenu() {
+  hideAllModals();
+  gameActive = false;
+  isPaused = false;
+  document.getElementById('game-hud').classList.add('hidden');
+  openModal('modal-menu');
 }
 
 const backendUrl = window.location.hostname === 'localhost' ? 'http://localhost:8000' : window.location.origin;
@@ -129,17 +151,16 @@ socket.on('start_multiplayer_race', (data) => {
   userCoins = Math.max(0, userCoins - 1);
   updateHUDCoins();
 
-  document.querySelectorAll('[id^="modal-"]').forEach(m => m.classList.add('hidden'));
+  hideAllModals();
 
   const gridSz = Number(data.grid_size) || 25;
   const sharedSeed = Number(data.seed);
-  const mpConfig = {
+  prepareAndStartLevel({
     id: `mp_${data.room_id}`,
     name: "Multiplayer Arena",
     size: gridSz,
     seed: sharedSeed
-  };
-  prepareAndStartLevel(mpConfig);
+  });
 });
 
 socket.on('ghost_update', (data) => {
@@ -238,7 +259,7 @@ window.addEventListener('load', () => {
       document.getElementById('auth-password').value = savedPass;
       submitAuth(true);
     } else {
-      document.getElementById('modal-auth').classList.remove('hidden');
+      openModal('modal-auth');
     }
   }, 2000);
 });
@@ -250,14 +271,10 @@ function setupAudioSettingsControls() {
   const sfxVol = document.getElementById('setting-sfx-vol');
 
   if (bgmToggle) {
-    bgmToggle.addEventListener('change', (e) => {
-      audioEngine.setBgmEnabled(e.target.checked);
-    });
+    bgmToggle.addEventListener('change', (e) => audioEngine.setBgmEnabled(e.target.checked));
   }
   if (bgmVol) {
-    bgmVol.addEventListener('input', (e) => {
-      audioEngine.setBgmVolume(e.target.value);
-    });
+    bgmVol.addEventListener('input', (e) => audioEngine.setBgmVolume(e.target.value));
   }
   if (sfxToggle) {
     sfxToggle.addEventListener('change', (e) => {
@@ -266,9 +283,7 @@ function setupAudioSettingsControls() {
     });
   }
   if (sfxVol) {
-    sfxVol.addEventListener('input', (e) => {
-      audioEngine.setSfxVolume(e.target.value);
-    });
+    sfxVol.addEventListener('input', (e) => audioEngine.setSfxVolume(e.target.value));
   }
 }
 
@@ -280,21 +295,6 @@ function switchAuthTab(mode) {
   document.getElementById('tab-signup').className = isSignup ? 'py-2 rounded-lg text-xs font-bold bg-blue-600 text-white' : 'py-2 rounded-lg text-xs font-bold text-slate-400';
   document.getElementById('auth-btn-submit').innerText = isSignup ? 'SIGN UP & PLAY' : 'LOGIN';
   document.getElementById('auth-color-section').classList.toggle('hidden', !isSignup);
-}
-
-function normalizeStatsConfig(statsObj) {
-  const normalized = statsObj && typeof statsObj === 'object' ? { ...statsObj } : {};
-  if (normalized.turning && typeof normalized.turning === 'object') {
-    normalized.turning = {
-      ...normalized.turning,
-      min: 0.001,
-      max: 0.5,
-      step: 0.001,
-      unlocked: Math.min(0.5, Number(normalized.turning.unlocked ?? 0.025)),
-      current: Math.min(Math.min(0.5, Number(normalized.turning.unlocked ?? 0.025)), Number(normalized.turning.current ?? 0.025))
-    };
-  }
-  return normalized;
 }
 
 function submitAuth(isAuto = false) {
@@ -320,7 +320,7 @@ function submitAuth(isAuto = false) {
       userLifetimeEarnings = response.body.user_data.lifetime_earnings || 0;
       completedLevels = response.body.user_data.completed_levels || [];
       completedNightLevels = response.body.user_data.completed_night_levels || [];
-      userStats = normalizeStatsConfig(response.body.user_data.stats);
+      userStats = response.body.user_data.stats || {};
       car.color = response.body.user_data.color;
 
       const colorPicker = document.getElementById('settings-color-picker');
@@ -344,32 +344,31 @@ function submitAuth(isAuto = false) {
       }
 
       document.getElementById('menu-player-name').innerText = currentUser;
-      document.getElementById('modal-auth').classList.add('hidden');
+      closeModal('modal-auth');
 
       if (isNewRegistration && !isAuto) {
         isNewRegistration = false;
-        document.getElementById('modal-adjust-prompt').classList.remove('hidden');
+        openModal('modal-adjust-prompt');
       } else {
-        document.getElementById('modal-menu').classList.remove('hidden');
+        openModal('modal-menu');
       }
     } else {
       if (!isAuto) alert(response.body.detail);
       safeStorageRemove('tm_logged_username');
       safeStorageRemove('tm_logged_password');
-      document.getElementById('modal-auth').classList.remove('hidden');
+      openModal('modal-auth');
     }
   })
   .catch(() => {
     if (!isAuto) {
       alert("Unable to reach server. Please try again.");
     } else {
-      document.getElementById('modal-auth').classList.remove('hidden');
+      openModal('modal-auth');
     }
   });
 }
 
 function applyCarStats() {
-  userStats = normalizeStatsConfig(userStats);
   if (userStats.topSpeed) car.maxSpeed = userStats.topSpeed.current;
   if (userStats.acceleration) car.accel = userStats.acceleration.current;
   if (userStats.brake) car.brake = userStats.brake.current;
@@ -395,15 +394,10 @@ const STAT_NOTES = {
 };
 
 function renderGarageUI() {
-  userStats = normalizeStatsConfig(userStats);
   const container = document.getElementById('garage-stats-container');
   container.innerHTML = Object.keys(userStats).map(stat => {
     const s = userStats[stat];
     const note = STAT_NOTES[stat] || "";
-    const minVal = stat === 'turning' ? 0.001 : s.min;
-    const maxCapVal = stat === 'turning' ? Math.min(0.5, s.unlocked) : s.unlocked;
-    const maxPossibleVal = stat === 'turning' ? 0.5 : s.max;
-    const stepVal = stat === 'turning' ? 0.001 : s.step;
     return `
       <div class="p-3 bg-slate-800 rounded-xl border border-slate-700 space-y-2">
         <div class="flex justify-between items-center">
@@ -417,10 +411,10 @@ function renderGarageUI() {
         </div>
         <div>
           <div class="flex justify-between text-[10px] text-slate-400 mb-1">
-            <span>Unlocked Cap: ${maxCapVal} (Max: ${maxPossibleVal})</span>
+            <span>Unlocked Cap: ${s.unlocked} (Max: ${s.max})</span>
             <span class="font-mono text-cyan-400 font-bold" id="val-${stat}">${s.current}</span>
           </div>
-          <input type="range" min="${minVal}" max="${maxCapVal}" step="${stepVal}" value="${s.current}"
+          <input type="range" min="${s.min}" max="${s.unlocked}" step="${s.step}" value="${s.current}"
             onchange="tuneCurrentStat('${stat}', this.value)" oninput="document.getElementById('val-${stat}').innerText = this.value" class="w-full">
         </div>
       </div>
@@ -441,7 +435,7 @@ function upgradeStatCap(stat_name) {
       if (typeof data.lifetime_earnings === 'number') {
         userLifetimeEarnings = data.lifetime_earnings;
       }
-      userStats = normalizeStatsConfig(data.stats);
+      userStats = data.stats || {};
       applyCarStats();
       updateHUDCoins();
       renderGarageUI();
@@ -460,7 +454,7 @@ function tuneCurrentStat(stat_name, value) {
   .then(res => res.json())
   .then(data => {
     if (data.status === 'success') {
-      userStats = normalizeStatsConfig(data.stats);
+      userStats = data.stats || {};
       applyCarStats();
     }
   });
@@ -468,11 +462,11 @@ function tuneCurrentStat(stat_name, value) {
 
 function skipControlAdjustment() {
   document.getElementById('modal-adjust-prompt').classList.add('hidden');
-  document.getElementById('modal-menu').classList.remove('hidden');
+  openModal('modal-menu');
 }
 
 function startControlAdjustment() {
-  document.querySelectorAll('[id^="modal-"]').forEach(m => m.classList.add('hidden'));
+  hideAllModals();
   document.getElementById('edit-layout-banner').classList.remove('hidden');
 }
 
@@ -487,11 +481,7 @@ document.getElementById('btn-save-controls').onclick = () => {
     body: JSON.stringify({ username: currentUser, pos })
   });
   
-  if (gameActive) {
-    document.getElementById('modal-pause').classList.remove('hidden');
-  } else {
-    document.getElementById('modal-menu').classList.remove('hidden');
-  }
+  openModal(gameActive ? 'modal-pause' : 'modal-menu');
 };
 
 document.getElementById('btn-reset-controls').onclick = () => {
@@ -512,7 +502,7 @@ function applyControlPosition(pos) {
 
 function openMultiplayerSizeModal() {
   document.getElementById('modal-menu').classList.add('hidden');
-  document.getElementById('modal-mp-size').classList.remove('hidden');
+  openModal('modal-mp-size');
 }
 
 function joinMultiplayerWithGrid(gridSize) {
@@ -521,11 +511,10 @@ function joinMultiplayerWithGrid(gridSize) {
     return;
   }
   document.getElementById('modal-mp-size').classList.add('hidden');
-  document.getElementById('modal-waiting-room').classList.remove('hidden');
+  openModal('modal-waiting-room');
   document.getElementById('waiting-countdown-val').innerText = "10";
   document.getElementById('waiting-players-list').innerHTML = `<div>• ${currentUser || 'Driver'}</div>`;
-  window.currentRoomId = null;
-  window.mpRaceStartTs = null;
+  resetMultiplayerClientState();
   
   const payload = { username: currentUser, grid_size: gridSize, color: car.color };
 
@@ -542,22 +531,20 @@ function cancelMultiplayerQueue() {
   if (socket.connected) {
     socket.emit('leave_multiplayer', { room_id: window.currentRoomId });
   }
-  window.currentRoomId = null;
-  window.mpRaceStartTs = null;
+  resetMultiplayerClientState();
   document.getElementById('modal-waiting-room').classList.add('hidden');
-  document.getElementById('modal-menu').classList.remove('hidden');
+  openModal('modal-menu');
 }
 
 function openDailyChallengeMenu() {
   document.getElementById('modal-menu').classList.add('hidden');
-  document.getElementById('modal-daily-menu').classList.remove('hidden');
+  openModal('modal-daily-menu');
 }
 
 function startDailyChallenge() {
   const d = new Date();
   const dateSeed = d.getFullYear() * 10000 + (d.getMonth() + 1) * 100 + d.getDate();
-  const dailyConfig = { id: 9999, name: "Daily Challenge Arena", size: 50, seed: dateSeed, isDaily: true };
-  prepareAndStartLevel(dailyConfig);
+  prepareAndStartLevel({ id: 9999, name: "Daily Challenge Arena", size: 50, seed: dateSeed, isDaily: true });
 }
 
 function openDailyLeaderboard() {
@@ -624,11 +611,7 @@ function closeModal(id) {
     if (gameActive && isPaused) {
       openModal('modal-pause');
     } else if (!gameActive) {
-      if (currentUser) {
-        openModal('modal-menu');
-      } else {
-        openModal('modal-auth');
-      }
+      openModal(currentUser ? 'modal-menu' : 'modal-auth');
     }
   }
 }
@@ -644,17 +627,13 @@ function openNightDriveLevelsModal() {
 }
 
 function openGarageModal() {
-  document.querySelectorAll('[id^="modal-"]').forEach(m => {
-    if (m.id !== 'modal-pause') m.classList.add('hidden');
-  });
+  hideAllModals(['modal-pause']);
   openModal('modal-garage');
   renderGarageUI();
 }
 
 function openSettingsModal() {
-  document.querySelectorAll('[id^="modal-"]').forEach(m => {
-    if (m.id !== 'modal-pause') m.classList.add('hidden');
-  });
+  hideAllModals(['modal-pause']);
   openModal('modal-settings');
 }
 
@@ -766,14 +745,8 @@ function forfeitAndExitMultiplayer() {
   if (window.currentRoomId && socket.connected) {
     socket.emit('leave_multiplayer', { room_id: window.currentRoomId });
   }
-  window.currentRoomId = null;
-  window.mpRaceStartTs = null;
-  multiplayerGhosts = {};
-  gameActive = false;
-  isPaused = false;
-  document.querySelectorAll('[id^="modal-"]').forEach(m => m.classList.add('hidden'));
-  document.getElementById('game-hud').classList.add('hidden');
-  document.getElementById('modal-menu').classList.remove('hidden');
+  resetMultiplayerClientState();
+  exitToMainMenu();
 }
 
 document.getElementById('btn-back-menu').onclick = () => {
@@ -783,17 +756,12 @@ document.getElementById('btn-back-menu').onclick = () => {
     forfeitAndExitMultiplayer();
     return;
   }
-  gameActive = false;
-  isPaused = false;
-  document.getElementById('game-hud').classList.add('hidden');
-  document.getElementById('modal-menu').classList.remove('hidden');
+  exitToMainMenu();
 };
 
 document.getElementById('btn-pause-game').onclick = () => togglePause();
 document.getElementById('btn-edit-controls-hud').onclick = () => startControlAdjustment();
-document.getElementById('btn-full-map').onclick = () => {
-  openFullMapModal();
-};
+document.getElementById('btn-full-map').onclick = () => openFullMapModal();
 document.getElementById('btn-open-settings').onclick = () => openSettingsModal();
 
 function togglePause() {
@@ -839,7 +807,7 @@ function togglePause() {
 
 function restartCurrentLevel() {
   if (isMultiplayerMatch()) return;
-  document.querySelectorAll('[id^="modal-"]').forEach(m => m.classList.add('hidden'));
+  hideAllModals();
   prepareAndStartLevel(currentMaze);
 }
 
@@ -848,31 +816,21 @@ function returnToMenuFromPause() {
     forfeitAndExitMultiplayer();
     return;
   }
-  document.querySelectorAll('[id^="modal-"]').forEach(m => m.classList.add('hidden'));
-  gameActive = false;
-  isPaused = false;
-  document.getElementById('game-hud').classList.add('hidden');
-  document.getElementById('modal-menu').classList.remove('hidden');
+  exitToMainMenu();
 }
 
 function returnToMenuFromVictory() {
   if (isMultiplayerMatch() && socket.connected) {
     socket.emit('leave_multiplayer', { room_id: window.currentRoomId });
   }
-  document.getElementById('modal-victory').classList.add('hidden');
-  document.getElementById('game-hud').classList.add('hidden');
-  window.currentRoomId = null;
-  window.mpRaceStartTs = null;
-  multiplayerGhosts = {};
-  document.getElementById('modal-menu').classList.remove('hidden');
+  resetMultiplayerClientState();
+  exitToMainMenu();
 }
 
 function playNextLevel() {
   document.getElementById('modal-victory').classList.add('hidden');
   if (isMultiplayerMatch()) {
-    window.currentRoomId = null;
-    window.mpRaceStartTs = null;
-    multiplayerGhosts = {};
+    resetMultiplayerClientState();
     document.getElementById('game-hud').classList.add('hidden');
     openMultiplayerSizeModal();
     return;
