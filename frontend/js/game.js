@@ -1,3 +1,12 @@
+/**
+ * game.js
+ * -------
+ * Core 2D maze racing engine handling deterministic seeded maze generation,
+ * 1300-level standard and night-drive campaign progression, fixed-timestep
+ * vehicle physics, collision penalties, viewport-culled canvas rendering,
+ * minimap/zoomable full-map views, and touch/keyboard input bindings.
+ */
+
 function LCG(seed) {
   let s = Math.floor(Number(seed)) || 123456;
   return function() {
@@ -62,29 +71,32 @@ function generateDFSComplexMaze(cols, rows, seed) {
   };
 }
 
-const CAMPAIGN_100_LEVELS = [];
-for (let i = 1; i <= 1300; i++) {
-  let size = 25;
-  if (i > 10 && i <= 50) size = 50;
-  else if (i > 50 && i <= 140) size = 75;
-  else if (i > 140 && i <= 300) size = 100;
-  else if (i > 300 && i <= 660) size = 150;
-  else if (i > 660) size = 200;
-
-  CAMPAIGN_100_LEVELS.push({ id: i, name: `Level ${i}`, size: size, seed: 1000 + i * 37 });
+function getTierGridSizeForLevel(levelNumber) {
+  if (levelNumber <= 10) return 25;
+  if (levelNumber <= 50) return 50;
+  if (levelNumber <= 140) return 75;
+  if (levelNumber <= 300) return 100;
+  if (levelNumber <= 660) return 150;
+  return 200;
 }
 
-const NIGHT_DRIVE_1300_LEVELS = [];
-for (let i = 1; i <= 1300; i++) {
-  let size = 25;
-  if (i > 10 && i <= 50) size = 50;
-  else if (i > 50 && i <= 140) size = 75;
-  else if (i > 140 && i <= 300) size = 100;
-  else if (i > 300 && i <= 660) size = 150;
-  else if (i > 660) size = 200;
-
-  NIGHT_DRIVE_1300_LEVELS.push({ id: i, name: `Night Level ${i}`, size: size, seed: 99999 + i * 53, isNightDrive: true });
+function buildCampaignLevels(namePrefix, seedBase, seedStep, isNightDrive = false) {
+  const levels = [];
+  for (let i = 1; i <= 1300; i++) {
+    const entry = {
+      id: i,
+      name: `${namePrefix} ${i}`,
+      size: getTierGridSizeForLevel(i),
+      seed: seedBase + i * seedStep
+    };
+    if (isNightDrive) entry.isNightDrive = true;
+    levels.push(entry);
+  }
+  return levels;
 }
+
+const CAMPAIGN_100_LEVELS = buildCampaignLevels('Level', 1000, 37, false);
+const NIGHT_DRIVE_1300_LEVELS = buildCampaignLevels('Night Level', 99999, 53, true);
 
 const generatedMazesCache = {};
 function getOrGenerateMaze(cfg) {
@@ -541,6 +553,16 @@ function updatePhysics() {
   }
 }
 
+function drawVehicleShape(context, width, height, radius, fillStyle, strokeStyle, lineWidth) {
+  context.fillStyle = fillStyle;
+  context.beginPath();
+  context.roundRect(-width / 2, -height / 2, width, height, radius);
+  context.fill();
+  context.strokeStyle = strokeStyle;
+  context.lineWidth = lineWidth;
+  context.stroke();
+}
+
 function drawNameTag(context, label, x, y, bgColor = 'rgba(15, 23, 42, 0.85)', textColor = '#f8fafc') {
   if (!label) return;
   context.save();
@@ -629,13 +651,7 @@ function renderWorld() {
     ctx.translate(g.x, g.y);
     ctx.rotate(g.angle);
     ctx.globalAlpha = 0.6;
-    ctx.fillStyle = g.color || '#94a3b8';
-    ctx.beginPath();
-    ctx.roundRect(-car.width / 2, -car.height / 2, car.width, car.height, 7);
-    ctx.fill();
-    ctx.strokeStyle = '#e2e8f0';
-    ctx.lineWidth = 2;
-    ctx.stroke();
+    drawVehicleShape(ctx, car.width, car.height, 7, g.color || '#94a3b8', '#e2e8f0', 2);
     ctx.restore();
 
     if (isMultiplayerMatch() && g.username) {
@@ -655,13 +671,15 @@ function renderWorld() {
   ctx.fillStyle = 'rgba(0,0,0,0.5)';
   ctx.fillRect(-car.width / 2 + 4, -car.height / 2 + 4, car.width, car.height);
 
-  ctx.fillStyle = car.isColliding ? '#dc2626' : car.color;
-  ctx.beginPath();
-  ctx.roundRect(-car.width / 2, -car.height / 2, car.width, car.height, 8);
-  ctx.fill();
-  ctx.strokeStyle = car.isColliding ? '#f87171' : '#38bdf8';
-  ctx.lineWidth = 3;
-  ctx.stroke();
+  drawVehicleShape(
+    ctx,
+    car.width,
+    car.height,
+    8,
+    car.isColliding ? '#dc2626' : car.color,
+    car.isColliding ? '#f87171' : '#38bdf8',
+    3
+  );
 
   ctx.fillStyle = '#0f172a';
   ctx.fillRect(-car.width / 2 + 4, -car.height / 2 + 10, car.width - 8, 16);
