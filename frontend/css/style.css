@@ -2,7 +2,7 @@
    Turbo Maze Racer - Main Stylesheet
    ========================================================================== */
 
-/* Universal Reset & Touch Scrolling */
+/* Base Reset & Touch Behavior */
 * {
   user-select: none;
   -webkit-user-select: none;
@@ -10,11 +10,8 @@
   box-sizing: border-box;
 }
 
-button {
-  touch-action: manipulation;
-}
-
-body, html {
+html,
+body {
   margin: 0;
   padding: 0;
   width: 100vw;
@@ -25,23 +22,8 @@ body, html {
   font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
 }
 
-/* Allow smooth vertical touch scrolling inside scrollable menus, level lists, garage, and leaderboards */
-#levels-container,
-#night-levels-container,
-#garage-stats-container,
-#lb-list-container,
-#waiting-players-list,
-#victory-mp-standings,
-#modal-settings,
-#modal-reward-tiers,
-#modal-menu,
-#modal-levels,
-#modal-night-levels,
-#modal-garage,
-#modal-leaderboards,
-#modal-profile {
-  touch-action: pan-y;
-  -webkit-overflow-scrolling: touch;
+button {
+  touch-action: manipulation;
 }
 
 canvas {
@@ -49,12 +31,24 @@ canvas {
   touch-action: none;
 }
 
+/* Scrollable Containers & Modals */
+#levels-container,
+#night-levels-container,
+#garage-stats-container,
+#lb-list-container,
+#waiting-players-list,
+#victory-mp-standings,
+[id^="modal-"] {
+  touch-action: pan-y;
+  -webkit-overflow-scrolling: touch;
+}
+
 /* Typography & Visual Effects */
 .neon-text {
   text-shadow: 0 0 10px rgba(59, 130, 246, 0.7);
 }
 
-/* Floating Control Customization & Dragging */
+/* Floating Controls & Layout Edit Mode */
 .floating-control {
   position: absolute;
   z-index: 30;
@@ -68,7 +62,7 @@ canvas {
   cursor: move;
 }
 
-/* On-Screen Steering Wheel Styling */
+/* Steering Wheel & Pedals */
 #steering-wheel-container {
   width: 140px;
   height: 140px;
@@ -82,7 +76,7 @@ canvas {
   border-radius: 50%;
   background: radial-gradient(circle, #334155 35%, #1e293b 75%, #0f172a 100%);
   border: 7px solid #3b82f6;
-  box-shadow: inset 0 0 15px rgba(0,0,0,0.9), 0 0 18px rgba(59, 130, 246, 0.5);
+  box-shadow: inset 0 0 15px rgba(0, 0, 0, 0.9), 0 0 18px rgba(59, 130, 246, 0.5);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -118,13 +112,13 @@ canvas {
   box-shadow: 0 0 10px rgba(56, 189, 248, 0.8);
 }
 
-/* Accelerator & Brake Pedals */
 .pedal {
   touch-action: none;
   transition: transform 0.08s ease-out, filter 0.08s;
 }
 
-.pedal:active, .pedal.active {
+.pedal:active,
+.pedal.active {
   transform: scale(0.92);
   filter: brightness(1.25);
 }
