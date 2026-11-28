@@ -2,8 +2,8 @@
 database.py
 -----------
 Database layer storing user profiles, vehicle stats, level progression,
-lifetime earnings, and global/level/daily leaderboards with JSON persistence
-so data survives server restarts while remaining fast in memory.
+lifetime earnings, and global/level/daily leaderboards with atomic JSON
+persistence so state survives server restarts while remaining fast in memory.
 """
 
 import datetime
@@ -16,20 +16,17 @@ _STORE_LOCK = threading.Lock()
 _DATA_DIR = os.path.dirname(os.path.abspath(__file__))
 _PERSISTENCE_FILE = os.path.join(_DATA_DIR, "data_store.json")
 
-# Central in-memory storage dictionaries and lists
+# Central in-memory storage structures
 USERS_DB = {}
-# Standard campaign levels: 1..1300; Night drive levels: 10001..11300
 LEVEL_LEADERBOARDS = {i: [] for i in range(1, 1301)}
 for _lvl in range(1, 1301):
     LEVEL_LEADERBOARDS[10000 + _lvl] = []
-
 DAILY_LEADERBOARD = []
 
-# Tracks last distributed reward periods to guarantee timely payouts
 REWARD_STATE = {
     "last_daily_date": str(datetime.date.today()),
-    "last_weekly_period": datetime.date.today().isocalendar()[:2],  # (year, week)
-    "recent_payouts": {}  # username -> list of payout summary dicts
+    "last_weekly_period": datetime.date.today().isocalendar()[:2],
+    "recent_payouts": {},
 }
 
 CAMPAIGN_BASE_COINS = {
@@ -55,62 +52,130 @@ LEADERBOARD_REWARD_TIERS = [
     (91, 100, 5),
 ]
 
+# Unified specification for all vehicle stats (single source of truth)
+DEFAULT_STAT_SPECS = {
+    "topSpeed":     {"default": 5.0,   "min": 2.0,   "max": 50.0,  "step": 0.1},
+    "acceleration": {"default": 0.03,  "min": 0.01,  "max": 0.30,  "step": 0.01},
+    "brake":        {"default": 0.04,  "min": 0.01,  "max": 0.50,  "step": 0.01},
+    "turning":      {"default": 0.025, "min": 0.001, "max": 0.5,   "step": 0.001},
+    "drift":        {"default": 0.50,  "min": 0.10,  "max": 1.00,  "step": 0.01},
+    "reverse":      {"default": 1.0,   "min": 0.5,   "max": 20.0,  "step": 0.01},
+    "friction":     {"default": 0.975, "min": 0.850, "max": 0.999, "step": 0.01},
+}
+
+DEFAULT_USER_PREFS = {
+    "coins": 100,
+    "lifetime_earnings": 0,
+    "completed_levels": [],
+    "completed_night_levels": [],
+    "control_pos": {"bottom": 24, "left": 24},
+    "bgm_volume": 0.8,
+    "sfx_volume": 1.0,
+    "bgm_enabled": True,
+    "sfx_enabled": True,
+}
+
+
+def _clone_default_pref(val):
+    if isinstance(val, dict):
+        return {k: _clone_default_pref(v) for k, v in val.items()}
+    if isinstance(val, list):
+        return [_clone_default_pref(v) for v in val]
+    return val
+
+
+def _build_default_stats() -> dict:
+    """Builds a fresh stats dictionary from DEFAULT_STAT_SPECS."""
+    return {
+        name: {
+            "unlocked": spec["default"],
+            "current": spec["default"],
+            "min": spec["min"],
+            "max": spec["max"],
+            "step": spec["step"],
+        }
+        for name, spec in DEFAULT_STAT_SPECS.items()
+    }
+
+
+def _normalize_stats(raw_stats: dict | None) -> dict:
+    """Normalizes every stat against DEFAULT_STAT_SPECS without special-case branching."""
+    source = raw_stats if isinstance(raw_stats, dict) else {}
+    normalized = {}
+    for name, spec in DEFAULT_STAT_SPECS.items():
+        entry = source.get(name)
+        if not isinstance(entry, dict):
+            entry = {}
+        min_v = spec["min"]
+        max_v = spec["max"]
+        step_v = spec["step"]
+        default_v = spec["default"]
+
+        unlocked = float(entry.get("unlocked", default_v))
+        unlocked = max(min_v, min(max_v, unlocked))
+
+        current = float(entry.get("current", unlocked))
+        current = max(min_v, min(unlocked, current))
+
+        normalized[name] = {
+            "unlocked": unlocked,
+            "current": current,
+            "min": min_v,
+            "max": max_v,
+            "step": step_v,
+        }
+    return normalized
+
 
 def _normalize_user_record(user: dict) -> dict:
-    """Ensures all expected keys and turning stat bounds exist on a user record."""
-    user.setdefault("lifetime_earnings", 0)
-    user.setdefault("completed_levels", [])
-    user.setdefault("completed_night_levels", [])
-    user.setdefault("control_pos", {"bottom": 24, "left": 24})
-    user.setdefault("bgm_volume", 0.8)
-    user.setdefault("sfx_volume", 1.0)
-    user.setdefault("bgm_enabled", True)
-    user.setdefault("sfx_enabled", True)
-    stats = user.setdefault("stats", {})
-    turning_stat = stats.get("turning")
-    if isinstance(turning_stat, dict):
-        turning_stat["max"] = 0.5
-        turning_stat["step"] = 0.001
-        turning_stat["min"] = 0.001
-        turning_stat["unlocked"] = min(0.5, float(turning_stat.get("unlocked", 0.025)))
-        turning_stat["current"] = min(turning_stat["unlocked"], float(turning_stat.get("current", 0.025)))
+    """Ensures all required user fields and stat bounds are consistent."""
+    for key, default_val in DEFAULT_USER_PREFS.items():
+        if key not in user or user[key] is None:
+            user[key] = _clone_default_pref(default_val)
+    user["stats"] = _normalize_stats(user.get("stats"))
     return user
 
 
+def _write_json_atomic(path: str, payload: dict):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    fd, tmp_path = tempfile.mkstemp(dir=os.path.dirname(path), prefix=".db_tmp_", suffix=".json")
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            json.dump(payload, f, indent=2)
+        os.replace(tmp_path, path)
+    except Exception:
+        if os.path.exists(tmp_path):
+            os.remove(tmp_path)
+        raise
+
+
+def _save_locked():
+    """Persists state to disk assuming _STORE_LOCK is already held."""
+    try:
+        weekly_period = REWARD_STATE.get("last_weekly_period", datetime.date.today().isocalendar()[:2])
+        payload = {
+            "users": USERS_DB,
+            "level_leaderboards": {str(k): v for k, v in LEVEL_LEADERBOARDS.items() if v},
+            "daily_leaderboard": DAILY_LEADERBOARD,
+            "reward_state": {
+                "last_daily_date": REWARD_STATE.get("last_daily_date", str(datetime.date.today())),
+                "last_weekly_period": list(weekly_period),
+                "recent_payouts": REWARD_STATE.get("recent_payouts", {}),
+            },
+        }
+        _write_json_atomic(_PERSISTENCE_FILE, payload)
+    except Exception as exc:
+        print(f"[DB PERSISTENCE] Warning: could not save state: {exc}")
+
+
 def save_database_state():
-    """Persists current USERS_DB, leaderboards, and REWARD_STATE safely to disk."""
+    """Atomically persists users, leaderboards, and reward state to disk."""
     with _STORE_LOCK:
-        try:
-            serialized_level_lbs = {
-                str(k): v for k, v in LEVEL_LEADERBOARDS.items() if v
-            }
-            weekly_period = REWARD_STATE.get("last_weekly_period", datetime.date.today().isocalendar()[:2])
-            payload = {
-                "users": USERS_DB,
-                "level_leaderboards": serialized_level_lbs,
-                "daily_leaderboard": DAILY_LEADERBOARD,
-                "reward_state": {
-                    "last_daily_date": REWARD_STATE.get("last_daily_date", str(datetime.date.today())),
-                    "last_weekly_period": list(weekly_period),
-                    "recent_payouts": REWARD_STATE.get("recent_payouts", {}),
-                },
-            }
-            os.makedirs(_DATA_DIR, exist_ok=True)
-            fd, tmp_path = tempfile.mkstemp(dir=_DATA_DIR, prefix=".db_tmp_", suffix=".json")
-            try:
-                with os.fdopen(fd, "w", encoding="utf-8") as f:
-                    json.dump(payload, f, indent=2)
-                os.replace(tmp_path, _PERSISTENCE_FILE)
-            except Exception:
-                if os.path.exists(tmp_path):
-                    os.remove(tmp_path)
-                raise
-        except Exception as exc:
-            print(f"[DB PERSISTENCE] Warning: could not save state: {exc}")
+        _save_locked()
 
 
 def load_database_state():
-    """Loads persisted state from disk into in-memory structures if available."""
+    """Loads persisted state from disk into memory if available."""
     with _STORE_LOCK:
         if not os.path.exists(_PERSISTENCE_FILE):
             return
@@ -171,58 +236,35 @@ def get_campaign_coin_reward(grid_size: int, is_night_drive: bool = False) -> in
 
 
 def credit_user_coins(username: str, amount: int, count_as_earning: bool = True):
-    """
-    Credits or deducts coins for a user.
-    - When earning (amount > 0 and count_as_earning=True), increments both
-      `coins` and `lifetime_earnings`.
-    - When spending (amount < 0), reduces only `coins`; `lifetime_earnings` never drops.
-    """
-    if username not in USERS_DB:
-        return
-    user = _normalize_user_record(USERS_DB[username])
-    if amount >= 0:
-        user["coins"] += amount
-        if count_as_earning and amount > 0:
-            user["lifetime_earnings"] = user.get("lifetime_earnings", 0) + amount
-    else:
-        user["coins"] = max(0, user["coins"] + amount)
-    save_database_state()
+    """Credits or deducts coins for a user and persists state."""
+    with _STORE_LOCK:
+        if username not in USERS_DB:
+            return
+        user = USERS_DB[username]
+        user.setdefault("coins", 100)
+        user.setdefault("lifetime_earnings", 0)
+        if amount >= 0:
+            user["coins"] += amount
+            if count_as_earning and amount > 0:
+                user["lifetime_earnings"] += amount
+        else:
+            user["coins"] = max(0, user["coins"] + amount)
+        _save_locked()
 
 
 def get_or_create_user(username: str, password: str, color: str = "#3b82f6") -> dict:
-    """
-    Retrieves an existing user profile or initializes a new one with
-    default starting coins (excluded from lifetime_earnings), stats, and preferences.
-    """
-    if username not in USERS_DB:
-        USERS_DB[username] = _normalize_user_record({
-            "password": password,
-            "color": color,
-            "coins": 100,  # Starting currency balance (not counted in lifetime_earnings)
-            "lifetime_earnings": 0,  # Starts at 0; only increases on earned rewards
-            "completed_levels": [],
-            "completed_night_levels": [],
-            # Vehicle tuning parameters with unlocked limits and current configured values
-            "stats": {
-                "topSpeed": {"unlocked": 5.0, "current": 5.0, "min": 2.0, "max": 50.0, "step": 0.1},
-                "acceleration": {"unlocked": 0.03, "current": 0.03, "min": 0.01, "max": 0.30, "step": 0.01},
-                "brake": {"unlocked": 0.04, "current": 0.04, "min": 0.01, "max": 0.50, "step": 0.01},
-                "turning": {"unlocked": 0.025, "current": 0.025, "min": 0.001, "max": 0.5, "step": 0.001},
-                "drift": {"unlocked": 0.50, "current": 0.50, "min": 0.10, "max": 1.00, "step": 0.01},
-                "reverse": {"unlocked": 1.0, "current": 1.0, "min": 0.5, "max": 20.0, "step": 0.01},
-                "friction": {"unlocked": 0.975, "current": 0.975, "min": 0.850, "max": 0.999, "step": 0.01}
-            },
-            "control_pos": {"bottom": 24, "left": 24},
-            "bgm_volume": 0.8,
-            "sfx_volume": 1.0,
-            "bgm_enabled": True,
-            "sfx_enabled": True
-        })
-        save_database_state()
-    else:
-        _normalize_user_record(USERS_DB[username])
-    return USERS_DB[username]
+    """Retrieves an existing normalized user or creates a new user with default stats."""
+    with _STORE_LOCK:
+        if username not in USERS_DB:
+            USERS_DB[username] = _normalize_user_record({
+                "password": password,
+                "color": color,
+                "stats": _build_default_stats(),
+            })
+            _save_locked()
+        elif not isinstance(USERS_DB[username].get("stats"), dict):
+            _normalize_user_record(USERS_DB[username])
+        return USERS_DB[username]
 
 
-# Hydrate persisted state on module import
 load_database_state()
