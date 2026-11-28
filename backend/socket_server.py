@@ -14,7 +14,15 @@ import datetime
 from contextlib import asynccontextmanager
 from fastapi.staticfiles import StaticFiles
 from backend.main import app as fastapi_app, process_scheduled_leaderboard_rewards, _record_user_payout_notification
-from backend.database import USERS_DB, credit_user_coins
+from backend.database import REWARD_STATE, USERS_DB, credit_user_coins
+
+
+def _has_active_racers(room: dict) -> bool:
+    finished_sids = {f["sid"] for f in room["finishing_order"]}
+    return any(
+        sid not in room["forfeited_sids"] and sid not in finished_sids
+        for sid in room["players"]
+    )
 
 
 async def _reward_scheduler_loop():
@@ -22,7 +30,7 @@ async def _reward_scheduler_loop():
     while True:
         try:
             process_scheduled_leaderboard_rewards(datetime.datetime.now())
-            for uname, payouts in list(REWARD_STATE_REF["recent_payouts"].items()):
+            for uname, payouts in list(REWARD_STATE["recent_payouts"].items()):
                 if payouts:
                     total_new = sum(p["coins"] for p in payouts)
                     await sio.emit(
@@ -35,13 +43,10 @@ async def _reward_scheduler_loop():
                         },
                         skip_sid=None
                     )
-                    REWARD_STATE_REF["recent_payouts"][uname] = []
+                    REWARD_STATE["recent_payouts"][uname] = []
         except Exception as exc:
             print(f"[REWARD SCHEDULER] Error: {exc}")
         await asyncio.sleep(30)
-
-
-from backend.database import REWARD_STATE as REWARD_STATE_REF
 
 
 @asynccontextmanager
@@ -198,12 +203,7 @@ async def handle_forfeit_or_disconnect(sid: str):
                 await sio.emit("ghost_removed", {"sid": sid}, room=r_id)
                 await sio.emit("race_standings_update", {"standings": get_standings_payload(room)}, room=r_id)
 
-                # Clean up room if everyone has finished or forfeited
-                active_remaining = [
-                    s for s in room["players"]
-                    if s not in room["forfeited_sids"] and not any(f["sid"] == s for f in room["finishing_order"])
-                ]
-                if not active_remaining:
+                if not _has_active_racers(room):
                     del rooms[r_id]
             break
 
@@ -328,11 +328,7 @@ async def player_finished(sid, data):
 
             await sio.emit("race_standings_update", {"standings": standings}, room=room_id)
 
-            active_remaining = [
-                s for s in room["players"]
-                if s not in room["forfeited_sids"] and not any(f["sid"] == s for f in room["finishing_order"])
-            ]
-            if not active_remaining:
+            if not _has_active_racers(room):
                 del rooms[room_id]
 
 
