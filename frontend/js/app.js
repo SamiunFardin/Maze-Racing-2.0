@@ -2,10 +2,9 @@
  * app.js
  * ------
  * Frontend client controller managing UI modals, user authentication,
- * fault-tolerant storage persistence (with fallback when localStorage is blocked),
- * garage stats interaction, audio settings, lifetime earnings display,
- * top-100 leaderboards with pinned exact player rank & row highlighting,
- * daily penalty breakdown, and Socket.io event listeners.
+ * fault-tolerant storage persistence (with explicit localStorage persistence
+ * for navigation/touch control button positions), garage stats interaction,
+ * audio settings, lifetime earnings display, top-100 leaderboards, and Socket.io.
  */
 
 let currentUser = null;
@@ -19,6 +18,8 @@ let isNewRegistration = false;
 window.currentRoomId = null;
 window.mpRaceStartTs = null;
 let pendingJoinPayload = null;
+
+const CONTROL_POS_STORAGE_KEY = 'tm_nav_control_pos_v1';
 
 // Fault-tolerant storage wrapper: tries localStorage first, falls back safely if restricted
 const _memoryStorageFallback = new Map();
@@ -88,6 +89,94 @@ function safeStorageRemove(key) {
   _writeWindowState(winState);
 }
 
+function saveControlPositionToLocalStorage(pos) {
+  if (!pos || typeof pos !== 'object') return;
+  const serialized = JSON.stringify(pos);
+  try {
+    if (window.localStorage) {
+      window.localStorage.setItem(CONTROL_POS_STORAGE_KEY, serialized);
+    }
+  } catch (err) {
+    // Ignore storage restriction and still save in fallback
+  }
+  safeStorageSet(CONTROL_POS_STORAGE_KEY, serialized);
+}
+
+function loadControlPositionFromLocalStorage() {
+  let raw = null;
+  try {
+    if (window.localStorage) {
+      raw = window.localStorage.getItem(CONTROL_POS_STORAGE_KEY);
+    }
+  } catch (err) {
+    // Ignore storage restriction
+  }
+  if (!raw) {
+    raw = safeStorageGet(CONTROL_POS_STORAGE_KEY);
+  }
+  if (!raw) return null;
+  try {
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === 'object' ? parsed : null;
+  } catch (err) {
+    return null;
+  }
+}
+
+function captureCurrentControlPositions() {
+  const leftW = document.getElementById('ctrl-buttons-wrapper');
+  const rightW = document.getElementById('ctrl-pedals-wrapper');
+  const pos = {
+    left: leftW && leftW.style.left ? parseInt(leftW.style.left, 10) : 24,
+    bottom: leftW && leftW.style.bottom && leftW.style.bottom !== 'auto' ? parseInt(leftW.style.bottom, 10) : 24,
+    top: leftW && leftW.style.top && leftW.style.top !== 'auto' ? parseInt(leftW.style.top, 10) : null
+  };
+  if (rightW) {
+    pos.right = rightW.style.right && rightW.style.right !== 'auto' ? parseInt(rightW.style.right, 10) : 24;
+    pos.rightBottom = rightW.style.bottom && rightW.style.bottom !== 'auto' ? parseInt(rightW.style.bottom, 10) : 20;
+    pos.rightTop = rightW.style.top && rightW.style.top !== 'auto' ? parseInt(rightW.style.top, 10) : null;
+  }
+  return pos;
+}
+
+function applyControlPosition(pos) {
+  const saved = pos || loadControlPositionFromLocalStorage();
+  const leftW = document.getElementById('ctrl-buttons-wrapper');
+  const rightW = document.getElementById('ctrl-pedals-wrapper');
+
+  if (leftW && saved) {
+    if (typeof saved.top === 'number' && !isNaN(saved.top)) {
+      const maxTop = Math.max(10, window.innerHeight - leftW.offsetHeight - 10);
+      leftW.style.top = `${Math.max(10, Math.min(maxTop, saved.top))}px`;
+      leftW.style.bottom = 'auto';
+    } else if (typeof saved.bottom === 'number' && !isNaN(saved.bottom)) {
+      leftW.style.bottom = `${Math.max(10, saved.bottom)}px`;
+      leftW.style.top = 'auto';
+    }
+    if (typeof saved.left === 'number' && !isNaN(saved.left)) {
+      const maxLeft = Math.max(10, window.innerWidth - leftW.offsetWidth - 10);
+      leftW.style.left = `${Math.max(10, Math.min(maxLeft, saved.left))}px`;
+    }
+  }
+
+  if (rightW && saved) {
+    if (typeof saved.rightTop === 'number' && !isNaN(saved.rightTop)) {
+      const maxRTop = Math.max(10, window.innerHeight - rightW.offsetHeight - 10);
+      rightW.style.top = `${Math.max(10, Math.min(maxRTop, saved.rightTop))}px`;
+      rightW.style.bottom = 'auto';
+    } else if (typeof saved.rightBottom === 'number' && !isNaN(saved.rightBottom)) {
+      rightW.style.bottom = `${Math.max(10, saved.rightBottom)}px`;
+      rightW.style.top = 'auto';
+    }
+    if (typeof saved.right === 'number' && !isNaN(saved.right)) {
+      rightW.style.right = `${Math.max(10, saved.right)}px`;
+    }
+  }
+}
+
+window.applyControlPosition = applyControlPosition;
+window.loadControlPositionFromLocalStorage = loadControlPositionFromLocalStorage;
+
 function hideAllModals(exceptIds = []) {
   const skip = new Set(exceptIds);
   document.querySelectorAll('[id^="modal-"]').forEach((m) => {
@@ -107,6 +196,7 @@ function exitToMainMenu() {
   isPaused = false;
   audioEngine.stopEngineSound();
   document.getElementById('game-hud').classList.add('hidden');
+  applyControlPosition();
   openModal('modal-menu');
 }
 
@@ -148,7 +238,6 @@ socket.on('waiting_countdown_tick', (data) => {
 socket.on('start_multiplayer_race', (data) => {
   console.log('[SOCKET] start_multiplayer_race received! Launching shared maze...', data);
   window.currentRoomId = data.room_id;
-  // Sync backend start timestamp (server sends Unix seconds; convert to client ms)
   window.mpRaceStartTs = data.race_start_ts ? data.race_start_ts * 1000 : Date.now() + 3000;
   multiplayerGhosts = {};
   userCoins = Math.max(0, userCoins - 1);
@@ -241,6 +330,11 @@ socket.on('error_message', (data) => alert(data.detail));
 
 window.addEventListener('load', () => {
   setupAudioSettingsControls();
+  applyControlPosition();
+
+  window.addEventListener('resize', () => {
+    applyControlPosition();
+  });
 
   const splashTip = document.getElementById('splash-tip-text');
   if (splashTip) {
@@ -330,7 +424,11 @@ function submitAuth(isAuto = false) {
       const colorPicker = document.getElementById('settings-color-picker');
       if (colorPicker && car.color) colorPicker.value = car.color;
 
-      if (response.body.user_data.control_pos) {
+      const localPos = loadControlPositionFromLocalStorage();
+      if (localPos) {
+        applyControlPosition(localPos);
+      } else if (response.body.user_data.control_pos) {
+        saveControlPositionToLocalStorage(response.body.user_data.control_pos);
         applyControlPosition(response.body.user_data.control_pos);
       }
 
@@ -467,44 +565,58 @@ function tuneCurrentStat(stat_name, value) {
 
 function skipControlAdjustment() {
   document.getElementById('modal-adjust-prompt').classList.add('hidden');
+  applyControlPosition();
   openModal('modal-menu');
 }
 
 function startControlAdjustment() {
   hideAllModals();
   audioEngine.stopEngineSound();
+  applyControlPosition();
   document.getElementById('edit-layout-banner').classList.remove('hidden');
 }
 
 document.getElementById('btn-save-controls').onclick = () => {
   document.getElementById('edit-layout-banner').classList.add('hidden');
-  const leftW = document.getElementById('ctrl-buttons-wrapper');
-  const pos = { left: parseInt(leftW.style.left) || 24, bottom: parseInt(leftW.style.bottom) || 24 };
-  
-  fetch(`${backendUrl}/api/settings/controls`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ username: currentUser, pos })
-  });
-  
+  const fullPos = captureCurrentControlPositions();
+  saveControlPositionToLocalStorage(fullPos);
+  applyControlPosition(fullPos);
+
+  const pos = { left: fullPos.left, bottom: fullPos.bottom };
+  if (currentUser) {
+    fetch(`${backendUrl}/api/settings/controls`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username: currentUser, pos })
+    });
+  }
+
   openModal(gameActive ? 'modal-pause' : 'modal-menu');
 };
 
 document.getElementById('btn-reset-controls').onclick = () => {
   const leftW = document.getElementById('ctrl-buttons-wrapper');
   const rightW = document.getElementById('ctrl-pedals-wrapper');
-  leftW.style.left = '24px'; leftW.style.bottom = '24px'; leftW.style.top = 'auto';
-  rightW.style.right = '24px'; rightW.style.bottom = '20px'; rightW.style.top = 'auto';
-};
-
-function applyControlPosition(pos) {
-  const leftW = document.getElementById('ctrl-buttons-wrapper');
-  if (pos && pos.left) {
-    leftW.style.left = `${pos.left}px`;
-    leftW.style.bottom = `${pos.bottom}px`;
+  if (leftW) {
+    leftW.style.left = '24px';
+    leftW.style.bottom = '24px';
     leftW.style.top = 'auto';
   }
-}
+  if (rightW) {
+    rightW.style.right = '24px';
+    rightW.style.bottom = '20px';
+    rightW.style.top = 'auto';
+  }
+  const defaultPos = { left: 24, bottom: 24, top: null, right: 24, rightBottom: 20, rightTop: null };
+  saveControlPositionToLocalStorage(defaultPos);
+  if (currentUser) {
+    fetch(`${backendUrl}/api/settings/controls`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username: currentUser, pos: { left: 24, bottom: 24 } })
+    });
+  }
+};
 
 function openMultiplayerSizeModal() {
   document.getElementById('modal-menu').classList.add('hidden');
@@ -609,7 +721,8 @@ function closeModal(id) {
   const el = document.getElementById(id);
   if (el) el.classList.add('hidden');
 
-  // Prevent blank screen / dead-end if closing a modal leaves no active modal or game screen visible
+  applyControlPosition();
+
   const anyModalOpen = Array.from(document.querySelectorAll('[id^="modal-"]'))
     .some(m => !m.classList.contains('hidden'));
 
@@ -836,6 +949,7 @@ document.getElementById('btn-open-settings').onclick = () => openSettingsModal()
 function togglePause() {
   if (!gameActive) return;
   isPaused = !isPaused;
+  applyControlPosition();
   const pauseModal = document.getElementById('modal-pause');
   const titleEl = document.getElementById('pause-modal-title');
   const subtitleEl = document.getElementById('pause-modal-subtitle');
@@ -843,7 +957,6 @@ function togglePause() {
   const menuBtn = document.getElementById('btn-pause-main-menu');
 
   if (isMultiplayerMatch()) {
-    // Multiplayer Pause Menu: Timer & race continue running in the background
     if (titleEl) titleEl.innerText = "MULTIPLAYER OPTIONS";
     if (subtitleEl) {
       subtitleEl.innerText = "Race timer stays live! Leaving forfeits rewards & places you last.";
@@ -853,7 +966,6 @@ function togglePause() {
     if (menuBtn) menuBtn.innerText = "Forfeit & Main Menu";
     pauseModal.classList.toggle('hidden', !isPaused);
   } else {
-    // Singleplayer Pause Menu: Stops timer & loop cleanly
     if (titleEl) titleEl.innerText = "GAME PAUSED";
     if (subtitleEl) subtitleEl.classList.add('hidden');
     if (restartBtn) restartBtn.classList.remove('hidden');
