@@ -447,16 +447,16 @@ function prepareAndStartLevel(mazeConfig) {
 
   let count = 3;
   numElem.innerText = count;
-  audioEngine.playBeep(440, 0.2);
+  audioEngine.playCountdownTick(count);
 
   const timer = setInterval(() => {
     count--;
     if (count > 0) {
       numElem.innerText = count;
-      audioEngine.playBeep(440, 0.2);
+      audioEngine.playCountdownTick(count);
     } else if (count === 0) {
       numElem.innerText = "GO!";
-      audioEngine.playBeep(880, 0.4);
+      audioEngine.playLaunchGoSound();
     } else {
       clearInterval(timer);
       countdownModal.classList.add('hidden');
@@ -470,6 +470,7 @@ function startGameLoop() {
   updateHUDDailyCollisions();
   gameActive = true;
   isPaused = false;
+  audioEngine.ensureEngineSound();
   const now = performance.now();
   startTime = now;
   lastFrameTime = now;
@@ -536,6 +537,16 @@ function updatePhysics() {
   }
 
   car.isColliding = collided;
+
+  audioEngine.updateCarMovementSound({
+    speed: car.speed,
+    maxSpeed: car.maxSpeed,
+    gas: inputs.gas,
+    brake: inputs.brake,
+    steerLeft: inputs.steerLeft,
+    steerRight: inputs.steerRight,
+    isColliding: car.isColliding
+  });
 
   if (typeof socket !== 'undefined' && socket.connected && window.currentRoomId) {
     socket.emit('player_move', { room_id: window.currentRoomId, x: car.x, y: car.y, angle: car.angle });
