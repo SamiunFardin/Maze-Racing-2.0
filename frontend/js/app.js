@@ -377,7 +377,7 @@ function setupAudioSettingsControls() {
   if (sfxToggle) {
     sfxToggle.addEventListener('change', (e) => {
       audioEngine.setSfxEnabled(e.target.checked);
-      if (e.target.checked) audioEngine.playBeep(660, 0.12);
+      if (e.target.checked) audioEngine.playBeep(261.63, 0.12);
     });
   }
   if (sfxVol) {
