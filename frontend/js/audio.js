@@ -1,9 +1,10 @@
 /**
  * audio.js
  * --------
- * Punchy, louder car engine & driving SFX with soft, non-intrusive background
- * music (BGM), distinct throttle/reverse/steering cues, crisp countdown & launch
- * tones, solid wall impact thuds, and a clean victory fanfare.
+ * Warm, low-to-mid-range sound effects matching the reference video feel:
+ * soft background music, clear and punchy low-mid car engine/movement sound,
+ * warm percussive countdown cues, low-end wall collision thuds, and a gentle
+ * mid-low victory chime without harsh high-pitched frequencies.
  */
 
 class SoundSystem {
@@ -14,20 +15,20 @@ class SoundSystem {
     this.bgmVol = 0.8;
     this.sfxVol = 1.0;
 
-    // BGM sequencer state
+    // Soft background sequencer state
     this.bgmTimer = null;
     this.bgmStep = 0;
 
-    // Continuous car engine synth state
+    // Warm, low-mid car engine & movement synth state
     this.engineRunning = false;
-    this.engineOscPrimary = null;
+    this.engineOscBody = null;
     this.engineOscSub = null;
-    this.engineOscGrowl = null;
-    this.engineGrowlGain = null;
+    this.engineOscPulse = null;
+    this.enginePulseGain = null;
     this.engineFilter = null;
     this.engineGain = null;
 
-    // Throttled movement SFX timers
+    // Throttled low-mid movement cue timers
     this._lastTurnCueAt = 0;
     this._lastReverseCueAt = 0;
   }
@@ -44,7 +45,7 @@ class SoundSystem {
     }
   }
 
-  _playTone(frequency, duration, type = 'sine', peakGain = 0.25, endFrequency = null, delaySec = 0, attackSec = 0.01) {
+  _playWarmTone(frequency, duration, type = 'sine', peakGain = 0.2, endFrequency = null, delaySec = 0, attackSec = 0.015, lowpassHz = 1200) {
     if (peakGain <= 0.0005) return;
     this.init();
     if (!this.ctx) return;
@@ -56,23 +57,30 @@ class SoundSystem {
 
       const startAt = this.ctx.currentTime + Math.max(0, delaySec);
       const osc = this.ctx.createOscillator();
+      const filter = this.ctx.createBiquadFilter();
       const gain = this.ctx.createGain();
 
       osc.type = type;
-      osc.frequency.setValueAtTime(Math.max(22, frequency), startAt);
+      osc.frequency.setValueAtTime(Math.max(28, frequency), startAt);
       if (endFrequency !== null) {
-        osc.frequency.exponentialRampToValueAtTime(Math.max(22, endFrequency), startAt + duration);
+        osc.frequency.exponentialRampToValueAtTime(Math.max(28, endFrequency), startAt + duration);
       }
 
-      const atk = Math.min(attackSec, duration * 0.35);
+      filter.type = 'lowpass';
+      filter.frequency.setValueAtTime(Math.max(80, lowpassHz), startAt);
+      filter.Q.setValueAtTime(1.1, startAt);
+
+      const atk = Math.min(attackSec, duration * 0.4);
       gain.gain.setValueAtTime(0.0005, startAt);
       gain.gain.linearRampToValueAtTime(peakGain, startAt + atk);
       gain.gain.exponentialRampToValueAtTime(0.0005, startAt + duration);
 
-      osc.connect(gain);
+      osc.connect(filter);
+      filter.connect(gain);
       gain.connect(this.ctx.destination);
+
       osc.start(startAt);
-      osc.stop(startAt + duration + 0.025);
+      osc.stop(startAt + duration + 0.03);
     } catch (e) {}
   }
 
@@ -99,8 +107,8 @@ class SoundSystem {
   setSfxVolume(vol) {
     this.sfxVol = Math.max(0, Math.min(1, Number(vol)));
     if (this.engineGain && this.ctx && this.engineRunning) {
-      const targetGain = this.sfxEnabled ? Math.max(0.0005, this.sfxVol * 0.14) : 0.0005;
-      this.engineGain.gain.setTargetAtTime(targetGain, this.ctx.currentTime, 0.04);
+      const targetGain = this.sfxEnabled ? Math.max(0.0005, this.sfxVol * 0.16) : 0.0005;
+      this.engineGain.gain.setTargetAtTime(targetGain, this.ctx.currentTime, 0.05);
     }
   }
 
@@ -108,32 +116,24 @@ class SoundSystem {
     if (!this.bgmEnabled || this.bgmTimer) return;
     this.init();
 
-    // Soft ambient background melody so car & driving SFX always dominate
-    const bassNotes = [110.0, 110.0, 130.81, 146.83, 164.81, 146.83, 130.81, 98.0];
-    const arpNotes  = [440.0, 523.25, 659.25, 523.25, 587.33, 659.25, 783.99, 659.25];
-    const padChords = [220.0, 261.63, 329.63, 293.66];
+    // Very soft, mellow low-mid background notes so car sound stays front and center
+    const softNotes = [98.0, 110.0, 130.81, 146.83, 130.81, 110.0, 98.0, 87.31];
+    const softWarmth = [196.0, 220.0, 261.63, 293.66, 261.63, 220.0, 196.0, 174.61];
 
     this.bgmTimer = setInterval(() => {
       if (!this.bgmEnabled || this.bgmVol <= 0.005) return;
       if (!this.ctx || this.ctx.state !== 'running') return;
 
       const idx = this.bgmStep % 8;
-      const bassFreq = bassNotes[idx];
-      const arpFreq = arpNotes[idx];
       const g = this.bgmVol;
 
-      // Soft background bass & pad
-      this._playTone(bassFreq, 0.20, 'sine', g * 0.013, null, 0, 0.025);
-      this._playTone(bassFreq * 0.5, 0.22, 'sine', g * 0.011, null, 0, 0.025);
-      this._playTone(arpFreq, 0.08, 'sine', g * 0.007, arpFreq * 1.005, 0, 0.012);
-
+      this._playWarmTone(softNotes[idx], 0.24, 'sine', g * 0.011, null, 0, 0.04, 340);
       if (idx % 2 === 0) {
-        const chordRoot = padChords[(this.bgmStep >> 1) % padChords.length];
-        this._playTone(chordRoot, 0.42, 'sine', g * 0.008, null, 0, 0.04);
+        this._playWarmTone(softWarmth[idx], 0.36, 'sine', g * 0.007, null, 0, 0.05, 420);
       }
 
       this.bgmStep++;
-    }, 250);
+    }, 260);
   }
 
   stopBGM() {
@@ -152,45 +152,46 @@ class SoundSystem {
       const now = this.ctx.currentTime;
       const filter = this.ctx.createBiquadFilter();
       filter.type = 'lowpass';
-      filter.frequency.setValueAtTime(320, now);
-      filter.Q.setValueAtTime(2.6, now);
+      filter.frequency.setValueAtTime(250, now);
+      filter.Q.setValueAtTime(1.8, now);
 
       const gain = this.ctx.createGain();
       gain.gain.setValueAtTime(0.0005, now);
 
-      const oscPrimary = this.ctx.createOscillator();
-      oscPrimary.type = 'sawtooth';
-      oscPrimary.frequency.setValueAtTime(62, now);
+      // Warm low-mid engine body matching the steady rhythmic drive in the reference video
+      const oscBody = this.ctx.createOscillator();
+      oscBody.type = 'triangle';
+      oscBody.frequency.setValueAtTime(92, now);
 
       const oscSub = this.ctx.createOscillator();
-      oscSub.type = 'triangle';
-      oscSub.frequency.setValueAtTime(31, now);
+      oscSub.type = 'sine';
+      oscSub.frequency.setValueAtTime(46, now);
 
-      const oscGrowl = this.ctx.createOscillator();
-      oscGrowl.type = 'square';
-      oscGrowl.frequency.setValueAtTime(124, now);
+      const oscPulse = this.ctx.createOscillator();
+      oscPulse.type = 'sine';
+      oscPulse.frequency.setValueAtTime(138, now);
 
-      const growlGain = this.ctx.createGain();
-      growlGain.gain.setValueAtTime(0.28, now);
+      const pulseGain = this.ctx.createGain();
+      pulseGain.gain.setValueAtTime(0.22, now);
 
-      oscPrimary.connect(filter);
+      oscBody.connect(filter);
       oscSub.connect(filter);
-      oscGrowl.connect(growlGain);
-      growlGain.connect(filter);
+      oscPulse.connect(pulseGain);
+      pulseGain.connect(filter);
 
       filter.connect(gain);
       gain.connect(this.ctx.destination);
 
-      oscPrimary.start(now);
+      oscBody.start(now);
       oscSub.start(now);
-      oscGrowl.start(now);
+      oscPulse.start(now);
 
       this.engineFilter = filter;
       this.engineGain = gain;
-      this.engineOscPrimary = oscPrimary;
+      this.engineOscBody = oscBody;
       this.engineOscSub = oscSub;
-      this.engineOscGrowl = oscGrowl;
-      this.engineGrowlGain = growlGain;
+      this.engineOscPulse = oscPulse;
+      this.enginePulseGain = pulseGain;
       this.engineRunning = true;
     } catch (e) {
       this.engineRunning = false;
@@ -203,52 +204,52 @@ class SoundSystem {
       return;
     }
     this.ensureEngineSound();
-    if (!this.engineRunning || !this.ctx || !this.engineOscPrimary || !this.engineOscSub || !this.engineFilter || !this.engineGain) {
+    if (!this.engineRunning || !this.ctx || !this.engineOscBody || !this.engineOscSub || !this.engineFilter || !this.engineGain) {
       return;
     }
 
     try {
       const now = this.ctx.currentTime;
       const absSpeed = Math.abs(speed);
-      const speedRatio = Math.min(1.35, absSpeed / Math.max(0.5, maxSpeed));
+      const speedRatio = Math.min(1.25, absSpeed / Math.max(0.5, maxSpeed));
       const isReversing = speed < -0.2;
-      const isTurning = (steerLeft || steerRight) && absSpeed > 0.65;
+      const isTurning = (steerLeft || steerRight) && absSpeed > 0.6;
 
-      // Louder, responsive engine RPM pitch & filter sweep
-      const idleFreq = isReversing ? 52 : 60;
-      const throttleRev = gas ? 34 : (brake ? -8 : 0);
-      const targetFreq = Math.max(38, Math.min(240, idleFreq + speedRatio * 105 + throttleRev));
+      // Keep car engine in a smooth, warm low-mid band (78 Hz - 175 Hz)
+      const baseHz = isReversing ? 78 : 88;
+      const gasRev = gas ? 22 : (brake ? -6 : 0);
+      const targetFreq = Math.max(65, Math.min(175, baseHz + speedRatio * 58 + gasRev));
 
-      this.engineOscPrimary.frequency.setTargetAtTime(targetFreq, now, 0.04);
-      this.engineOscSub.frequency.setTargetAtTime(targetFreq * 0.5, now, 0.04);
-      if (this.engineOscGrowl) {
-        this.engineOscGrowl.frequency.setTargetAtTime(targetFreq * 2.0, now, 0.04);
+      this.engineOscBody.frequency.setTargetAtTime(targetFreq, now, 0.05);
+      this.engineOscSub.frequency.setTargetAtTime(targetFreq * 0.5, now, 0.05);
+      if (this.engineOscPulse) {
+        this.engineOscPulse.frequency.setTargetAtTime(targetFreq * 1.35, now, 0.05);
       }
-      if (this.engineGrowlGain) {
-        this.engineGrowlGain.gain.setTargetAtTime(gas ? 0.42 : 0.22, now, 0.04);
+      if (this.enginePulseGain) {
+        this.enginePulseGain.gain.setTargetAtTime(gas ? 0.30 : 0.16, now, 0.05);
       }
 
-      const targetCutoff = 240 + speedRatio * 780 + (gas ? 280 : 0) + (isTurning ? 140 : 0);
-      this.engineFilter.frequency.setTargetAtTime(targetCutoff, now, 0.045);
+      // Low-pass cutoff stays warm and smooth (never piercing)
+      const targetCutoff = 195 + speedRatio * 290 + (gas ? 110 : 0);
+      this.engineFilter.frequency.setTargetAtTime(targetCutoff, now, 0.05);
 
-      // Car engine is clearly louder than BGM while remaining smooth and non-clipping
-      const activeBoost = (gas || absSpeed > 0.15 || isReversing) ? 0.13 : 0.065;
+      // Clear, full car sound while remaining well-balanced and non-harsh
+      const activeBoost = (gas || absSpeed > 0.15 || isReversing) ? 0.14 : 0.075;
       const targetGain = isColliding
-        ? this.sfxVol * 0.05
-        : this.sfxVol * Math.min(0.22, activeBoost + speedRatio * 0.075);
-      this.engineGain.gain.setTargetAtTime(Math.max(0.0005, targetGain), now, 0.04);
+        ? this.sfxVol * 0.06
+        : this.sfxVol * Math.min(0.24, activeBoost + speedRatio * 0.075);
+      this.engineGain.gain.setTargetAtTime(Math.max(0.0005, targetGain), now, 0.05);
 
-      // Distinct reverse gear chime when backing up
-      if (isReversing && now - this._lastReverseCueAt > 0.42) {
+      // Soft low-mid reverse pulse when backing up
+      if (isReversing && now - this._lastReverseCueAt > 0.45) {
         this._lastReverseCueAt = now;
-        this._playTone(680, 0.065, 'triangle', this.sfxVol * 0.12, 620, 0, 0.008);
+        this._playWarmTone(220, 0.08, 'sine', this.sfxVol * 0.10, 195, 0, 0.015, 450);
       }
 
-      // Crisp cornering/tire grip feedback when turning with speed
-      if (isTurning && now - this._lastTurnCueAt > 0.14) {
+      // Soft warm cornering thrum when steering
+      if (isTurning && now - this._lastTurnCueAt > 0.18) {
         this._lastTurnCueAt = now;
-        const cornerFreq = 210 + speedRatio * 150;
-        this._playTone(cornerFreq, 0.095, 'triangle', this.sfxVol * 0.13, cornerFreq * 1.12, 0, 0.01);
+        this._playWarmTone(145 + speedRatio * 45, 0.09, 'triangle', this.sfxVol * 0.09, 135, 0, 0.015, 380);
       }
     } catch (e) {}
   }
@@ -256,78 +257,79 @@ class SoundSystem {
   stopEngineSound() {
     this.engineRunning = false;
     try {
-      if (this.engineOscPrimary) {
-        this.engineOscPrimary.stop();
-        this.engineOscPrimary.disconnect();
+      if (this.engineOscBody) {
+        this.engineOscBody.stop();
+        this.engineOscBody.disconnect();
       }
       if (this.engineOscSub) {
         this.engineOscSub.stop();
         this.engineOscSub.disconnect();
       }
-      if (this.engineOscGrowl) {
-        this.engineOscGrowl.stop();
-        this.engineOscGrowl.disconnect();
+      if (this.engineOscPulse) {
+        this.engineOscPulse.stop();
+        this.engineOscPulse.disconnect();
       }
-      if (this.engineGrowlGain) this.engineGrowlGain.disconnect();
+      if (this.enginePulseGain) this.enginePulseGain.disconnect();
       if (this.engineFilter) this.engineFilter.disconnect();
       if (this.engineGain) this.engineGain.disconnect();
     } catch (e) {}
-    this.engineOscPrimary = null;
+    this.engineOscBody = null;
     this.engineOscSub = null;
-    this.engineOscGrowl = null;
-    this.engineGrowlGain = null;
+    this.engineOscPulse = null;
+    this.enginePulseGain = null;
     this.engineFilter = null;
     this.engineGain = null;
   }
 
   playBeep(frequency, duration, type = 'sine') {
     if (!this.sfxEnabled || this.sfxVol <= 0.005) return;
-    this._playTone(frequency, duration, type, this.sfxVol * 0.28);
+    const warmFreq = Math.min(480, Math.max(120, Number(frequency) || 260));
+    this._playWarmTone(warmFreq, Math.min(0.22, duration), 'sine', this.sfxVol * 0.18, null, 0, 0.015, 750);
   }
 
   playCountdownTick(stepNumber = 3) {
     if (!this.sfxEnabled || this.sfxVol <= 0.005) return;
-    const pitchMap = { 3: 440, 2: 523.25, 1: 659.25 };
-    const freq = pitchMap[stepNumber] || 440;
-    this._playTone(freq, 0.17, 'triangle', this.sfxVol * 0.30, freq * 1.03, 0, 0.01);
+    // Warm low-mid marimba-style pulse matching the video countdown
+    const notes = { 3: 220.0, 2: 246.94, 1: 293.66 };
+    const freq = notes[stepNumber] || 220.0;
+    this._playWarmTone(freq, 0.14, 'triangle', this.sfxVol * 0.22, freq * 0.96, 0, 0.01, 650);
+    this._playWarmTone(freq * 0.5, 0.14, 'sine', this.sfxVol * 0.14, null, 0, 0.01, 400);
   }
 
   playLaunchGoSound() {
     if (!this.sfxEnabled || this.sfxVol <= 0.005) return;
-    this._playTone(523.25, 0.18, 'triangle', this.sfxVol * 0.30, 783.99, 0, 0.01);
-    this._playTone(783.99, 0.26, 'triangle', this.sfxVol * 0.32, 1046.5, 0.06, 0.01);
-    this._playTone(1046.5, 0.34, 'sine', this.sfxVol * 0.24, 1046.5, 0.12, 0.012);
+    // Warm upward low-mid roll into driving state
+    this._playWarmTone(196.0, 0.16, 'triangle', this.sfxVol * 0.22, 261.63, 0, 0.012, 700);
+    this._playWarmTone(293.66, 0.22, 'triangle', this.sfxVol * 0.20, 392.0, 0.07, 0.015, 800);
   }
 
   playUpgradeSound() {
     if (!this.sfxEnabled || this.sfxVol <= 0.005) return;
-    this._playTone(587.33, 0.12, 'triangle', this.sfxVol * 0.28, null, 0, 0.01);
-    this._playTone(880.0, 0.20, 'triangle', this.sfxVol * 0.30, null, 0.07, 0.01);
+    this._playWarmTone(261.63, 0.13, 'triangle', this.sfxVol * 0.20, null, 0, 0.015, 750);
+    this._playWarmTone(349.23, 0.18, 'triangle', this.sfxVol * 0.20, null, 0.08, 0.015, 800);
   }
 
   playRecoilImpact() {
     if (!this.sfxEnabled || this.sfxVol <= 0.005) return;
-    // Punchy, low-end wall impact thud
-    this._playTone(150, 0.16, 'triangle', this.sfxVol * 0.42, 42, 0, 0.006);
-    this._playTone(85, 0.15, 'sine', this.sfxVol * 0.36, 30, 0.008, 0.006);
+    // Soft, deep low-end thud when hitting a wall
+    this._playWarmTone(110, 0.15, 'sine', this.sfxVol * 0.28, 38, 0, 0.008, 260);
+    this._playWarmTone(68, 0.16, 'triangle', this.sfxVol * 0.20, 32, 0.01, 0.008, 200);
   }
 
   playVictoryFanfare() {
     if (!this.sfxEnabled || this.sfxVol <= 0.005) return;
     this.stopEngineSound();
     this.init();
+    // Calm, warm mid-low marimba/chime progression matching the video completion cue
     const notes = [
-      { f: 392.00, d: 0.14, t: 0.00, type: 'triangle', v: 0.28 },
-      { f: 523.25, d: 0.14, t: 0.13, type: 'triangle', v: 0.29 },
-      { f: 659.25, d: 0.14, t: 0.26, type: 'triangle', v: 0.30 },
-      { f: 783.99, d: 0.22, t: 0.39, type: 'triangle', v: 0.32 },
-      { f: 659.25, d: 0.13, t: 0.60, type: 'sine',     v: 0.24 },
-      { f: 1046.50, d: 0.50, t: 0.73, type: 'triangle', v: 0.32 },
-      { f: 783.99, d: 0.46, t: 0.75, type: 'sine',     v: 0.22 },
-      { f: 523.25, d: 0.46, t: 0.75, type: 'sine',     v: 0.20 }
+      { f: 261.63, d: 0.14, t: 0.00, v: 0.20 },
+      { f: 329.63, d: 0.14, t: 0.12, v: 0.20 },
+      { f: 392.00, d: 0.16, t: 0.24, v: 0.21 },
+      { f: 523.25, d: 0.34, t: 0.36, v: 0.20 }
     ];
     notes.forEach(n => {
-      this._playTone(n.f, n.d, n.type, this.sfxVol * n.v, null, n.t, 0.012);
+      this._playWarmTone(n.f, n.d, 'triangle', this.sfxVol * n.v, null, n.t, 0.015, 950);
+      this._playWarmTone(n.f * 0.5, n.d, 'sine', this.sfxVol * (n.v * 0.5), null, n.t, 0.015, 550);
     });
   }
 }
