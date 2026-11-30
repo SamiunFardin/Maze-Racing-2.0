@@ -4,7 +4,8 @@
  * Frontend client controller managing UI modals, user authentication,
  * fault-tolerant storage persistence (with fallback when localStorage is blocked),
  * garage stats interaction, audio settings, lifetime earnings display,
- * top-100 leaderboards, daily penalty breakdown, and Socket.io event listeners.
+ * top-100 leaderboards with pinned exact player rank & row highlighting,
+ * daily penalty breakdown, and Socket.io event listeners.
  */
 
 let currentUser = null;
@@ -104,6 +105,7 @@ function exitToMainMenu() {
   hideAllModals();
   gameActive = false;
   isPaused = false;
+  audioEngine.stopEngineSound();
   document.getElementById('game-hud').classList.add('hidden');
   openModal('modal-menu');
 }
@@ -140,6 +142,7 @@ socket.on('waiting_countdown_tick', (data) => {
   if (timerElem) {
     timerElem.innerText = data.remaining;
   }
+  audioEngine.playCountdownTick(data.remaining);
 });
 
 socket.on('start_multiplayer_race', (data) => {
@@ -184,6 +187,7 @@ socket.on('reward_payout_received', (data) => {
       userCoins += gained;
       userLifetimeEarnings += gained;
       updateHUDCoins();
+      audioEngine.playVictoryFanfare();
       const summary = myPayouts.map(p => `${p.source} (#${p.rank}): +${p.coins} coins`).join(' | ');
       alert(`Leaderboard Reward Received!\n${summary}`);
     }
@@ -439,6 +443,7 @@ function upgradeStatCap(stat_name) {
       applyCarStats();
       updateHUDCoins();
       renderGarageUI();
+      audioEngine.playUpgradeSound();
     } else {
       alert(data.detail);
     }
@@ -467,6 +472,7 @@ function skipControlAdjustment() {
 
 function startControlAdjustment() {
   hideAllModals();
+  audioEngine.stopEngineSound();
   document.getElementById('edit-layout-banner').classList.remove('hidden');
 }
 
@@ -628,12 +634,14 @@ function openNightDriveLevelsModal() {
 
 function openGarageModal() {
   hideAllModals(['modal-pause']);
+  audioEngine.stopEngineSound();
   openModal('modal-garage');
   renderGarageUI();
 }
 
 function openSettingsModal() {
   hideAllModals(['modal-pause']);
+  audioEngine.stopEngineSound();
   openModal('modal-settings');
 }
 
@@ -660,27 +668,79 @@ function openRewardTiersModal() {
   openModal('modal-reward-tiers');
 }
 
+function renderPinnedUserLeaderboardBanner(isRichest, currentUserInfo) {
+  const banner = document.getElementById('lb-user-summary');
+  if (!banner) return;
+  if (!currentUser || !currentUserInfo) {
+    banner.classList.add('hidden');
+    banner.innerHTML = '';
+    return;
+  }
+
+  banner.classList.remove('hidden');
+  const rankLabel = currentUserInfo.rank
+    ? `#${currentUserInfo.rank}${currentUserInfo.total_players ? ` of ${currentUserInfo.total_players}` : ''}`
+    : 'Unranked';
+  const badgeText = currentUserInfo.in_top_100
+    ? 'TOP 100'
+    : (currentUserInfo.rank ? 'OUTSIDE TOP 100' : 'NO RECORD');
+  const badgeClass = currentUserInfo.in_top_100
+    ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40'
+    : 'bg-amber-500/20 text-amber-300 border-amber-500/40';
+
+  const scoreHtml = isRichest
+    ? `<span class="font-mono text-emerald-400 font-bold"><i class="fa-solid fa-sack-dollar mr-1"></i>${currentUserInfo.lifetime_earnings ?? 0} Earned <span class="text-slate-400 text-[10px]">(${currentUserInfo.coins ?? 0} bal)</span></span>`
+    : `<span class="font-mono text-cyan-300 font-bold">${currentUserInfo.timeMs !== null && currentUserInfo.timeMs !== undefined ? formatTime(currentUserInfo.timeMs) : 'No time yet'}</span>`;
+
+  banner.innerHTML = `
+    <div class="flex items-center justify-between gap-2">
+      <div class="flex items-center gap-2 min-w-0">
+        <span class="font-mono font-black text-sm text-cyan-300 shrink-0">${rankLabel}</span>
+        <span class="font-bold text-xs text-white truncate">${currentUserInfo.driver}</span>
+        <span class="text-[9px] font-bold px-1.5 py-0.5 rounded border shrink-0 ${badgeClass}">${badgeText}</span>
+      </div>
+      <div class="shrink-0 text-xs">${scoreHtml}</div>
+    </div>
+  `;
+}
+
 function fetchLeaderboard(level_id) {
-  const endpoint = level_id === "richest"
-    ? `${backendUrl}/api/leaderboard/richest`
-    : `${backendUrl}/api/leaderboard/level/${level_id}`;
+  const isRichest = level_id === "richest";
+  const userQuery = currentUser ? `?username=${encodeURIComponent(currentUser)}` : '';
+  const endpoint = isRichest
+    ? `${backendUrl}/api/leaderboard/richest${userQuery}`
+    : `${backendUrl}/api/leaderboard/level/${level_id}${userQuery}`;
+
   fetch(endpoint)
     .then(res => res.json())
-    .then(records => {
+    .then(payload => {
+      const records = Array.isArray(payload) ? payload : (payload.entries || []);
+      const currentUserInfo = Array.isArray(payload) ? null : payload.current_user;
+      renderPinnedUserLeaderboardBanner(isRichest, currentUserInfo);
+
       const list = document.getElementById('lb-list-container');
       if (!Array.isArray(records) || records.length === 0) {
         list.innerHTML = '<div class="text-center text-slate-400 py-4 text-xs">No records yet (Top 100 shown).</div>';
         return;
       }
-      if (level_id === "richest") {
-        list.innerHTML = records.slice(0, 100).map((r, i) => `
-          <div class="p-2.5 bg-slate-800 rounded-xl flex justify-between items-center text-xs">
-            <span class="font-bold ${i===0?'text-amber-400':'text-slate-300'}">#${i+1} ${r.driver}</span>
-            <span class="font-mono text-emerald-400 font-bold"><i class="fa-solid fa-sack-dollar mr-1"></i>${r.lifetime_earnings ?? 0} Earned <span class="text-slate-400 text-[10px]">(${r.coins ?? 0} bal)</span></span>
-          </div>
-        `).join('');
+
+      if (isRichest) {
+        list.innerHTML = records.slice(0, 100).map((r, i) => {
+          const rankNum = r.rank || (i + 1);
+          const isMe = Boolean(currentUser && r.driver === currentUser);
+          const rowClass = isMe
+            ? 'p-2.5 bg-cyan-950/60 border border-cyan-400 rounded-xl flex justify-between items-center text-xs shadow-sm'
+            : 'p-2.5 bg-slate-800 rounded-xl flex justify-between items-center text-xs';
+          const nameClass = isMe ? 'font-bold text-cyan-300' : (i === 0 ? 'font-bold text-amber-400' : 'font-bold text-slate-300');
+          const youTag = isMe ? '<span class="ml-1.5 text-[9px] bg-cyan-500/20 text-cyan-200 border border-cyan-400/50 px-1.5 py-0.5 rounded uppercase">You</span>' : '';
+          return `
+            <div class="${rowClass}">
+              <span class="${nameClass}">#${rankNum} ${r.driver}${youTag}</span>
+              <span class="font-mono text-emerald-400 font-bold"><i class="fa-solid fa-sack-dollar mr-1"></i>${r.lifetime_earnings ?? 0} Earned <span class="text-slate-400 text-[10px]">(${r.coins ?? 0} bal)</span></span>
+            </div>
+          `;
+        }).join('');
       } else {
-        // Ensure only best time per driver is shown even if cached/older data had duplicates
         const bestByDriver = new Map();
         records.forEach(r => {
           const prev = bestByDriver.get(r.driver);
@@ -692,12 +752,21 @@ function fetchLeaderboard(level_id) {
           .sort((a, b) => Number(a.timeMs) - Number(b.timeMs))
           .slice(0, 100);
 
-        list.innerHTML = uniqueRecords.map((r, i) => `
-          <div class="p-2.5 bg-slate-800 rounded-xl flex justify-between items-center text-xs">
-            <span class="font-bold ${i===0?'text-amber-400':'text-slate-300'}">#${i+1} ${r.driver}</span>
-            <span class="font-mono text-emerald-400 font-bold">${formatTime(r.timeMs)}</span>
-          </div>
-        `).join('');
+        list.innerHTML = uniqueRecords.map((r, i) => {
+          const rankNum = r.rank || (i + 1);
+          const isMe = Boolean(currentUser && r.driver === currentUser);
+          const rowClass = isMe
+            ? 'p-2.5 bg-cyan-950/60 border border-cyan-400 rounded-xl flex justify-between items-center text-xs shadow-sm'
+            : 'p-2.5 bg-slate-800 rounded-xl flex justify-between items-center text-xs';
+          const nameClass = isMe ? 'font-bold text-cyan-300' : (i === 0 ? 'font-bold text-amber-400' : 'font-bold text-slate-300');
+          const youTag = isMe ? '<span class="ml-1.5 text-[9px] bg-cyan-500/20 text-cyan-200 border border-cyan-400/50 px-1.5 py-0.5 rounded uppercase">You</span>' : '';
+          return `
+            <div class="${rowClass}">
+              <span class="${nameClass}">#${rankNum} ${r.driver}${youTag}</span>
+              <span class="font-mono text-emerald-400 font-bold">${formatTime(r.timeMs)}</span>
+            </div>
+          `;
+        }).join('');
       }
     });
 }
@@ -793,6 +862,7 @@ function togglePause() {
     pauseModal.classList.toggle('hidden', !isPaused);
     if (isPaused) {
       pauseStartedAt = performance.now();
+      audioEngine.stopEngineSound();
     } else {
       if (pauseStartedAt > 0) {
         pausedTimeTotal += performance.now() - pauseStartedAt;
@@ -808,6 +878,7 @@ function togglePause() {
 function restartCurrentLevel() {
   if (isMultiplayerMatch()) return;
   hideAllModals();
+  audioEngine.stopEngineSound();
   prepareAndStartLevel(currentMaze);
 }
 
@@ -829,6 +900,7 @@ function returnToMenuFromVictory() {
 
 function playNextLevel() {
   document.getElementById('modal-victory').classList.add('hidden');
+  audioEngine.stopEngineSound();
   if (isMultiplayerMatch()) {
     resetMultiplayerClientState();
     document.getElementById('game-hud').classList.add('hidden');
