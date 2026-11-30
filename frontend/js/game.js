@@ -4,7 +4,8 @@
  * Core 2D maze racing engine handling deterministic seeded maze generation,
  * 1300-level standard and night-drive campaign progression, fixed-timestep
  * vehicle physics, collision penalties, viewport-culled canvas rendering,
- * minimap/zoomable full-map views, and touch/keyboard input bindings.
+ * minimap/zoomable full-map views, persisted navigation/control positions,
+ * and touch/keyboard input bindings.
  */
 
 function LCG(seed) {
@@ -178,6 +179,9 @@ window.addEventListener('load', () => {
   setupControlDragging();
   setupMinimapTap();
   setupFullMapGestures();
+  if (typeof window.applyControlPosition === 'function') {
+    window.applyControlPosition();
+  }
 });
 
 function resizeCanvas() {
@@ -391,7 +395,13 @@ function setupControlDragging() {
     activeDrag.style.top = `${Math.max(10, Math.min(window.innerHeight - activeDrag.offsetHeight - 10, y))}px`;
   };
 
-  const onDragEnd = () => { activeDrag = null; };
+  const onDragEnd = () => {
+    if (!activeDrag) return;
+    activeDrag = null;
+    if (typeof window.captureCurrentControlPositions === 'function' && typeof window.saveControlPositionToLocalStorage === 'function') {
+      window.saveControlPositionToLocalStorage(window.captureCurrentControlPositions());
+    }
+  };
 
   leftWrapper.addEventListener('mousedown', (e) => onDragStart(e, leftWrapper));
   leftWrapper.addEventListener('touchstart', (e) => onDragStart(e, leftWrapper));
@@ -419,6 +429,10 @@ function getRandomTip() {
 function prepareAndStartLevel(mazeConfig) {
   currentMaze = getOrGenerateMaze(mazeConfig);
   document.getElementById('hud-level-title').innerText = `${currentMaze.name} (${currentMaze.sizeLabel})`;
+
+  if (typeof window.applyControlPosition === 'function') {
+    window.applyControlPosition();
+  }
 
   dailyCollisionCount = 0;
   updateHUDDailyCollisions();
@@ -467,6 +481,9 @@ function prepareAndStartLevel(mazeConfig) {
 
 function startGameLoop() {
   document.getElementById('game-hud').classList.remove('hidden');
+  if (typeof window.applyControlPosition === 'function') {
+    window.applyControlPosition();
+  }
   updateHUDDailyCollisions();
   gameActive = true;
   isPaused = false;
