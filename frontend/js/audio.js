@@ -1,10 +1,9 @@
 /**
  * audio.js
  * --------
- * Balanced Web Audio synthesizer with subdued background music (BGM) so SFX
- * and car movement remain clear and punchy, smooth low-pass car engine &
- * steering/reverse cues, clean countdown & launch tones, tactile wall impact,
- * and a pleasant victory melody.
+ * Punchy, louder car engine & driving SFX with soft, non-intrusive background
+ * music (BGM), distinct throttle/reverse/steering cues, crisp countdown & launch
+ * tones, solid wall impact thuds, and a clean victory fanfare.
  */
 
 class SoundSystem {
@@ -23,6 +22,8 @@ class SoundSystem {
     this.engineRunning = false;
     this.engineOscPrimary = null;
     this.engineOscSub = null;
+    this.engineOscGrowl = null;
+    this.engineGrowlGain = null;
     this.engineFilter = null;
     this.engineGain = null;
 
@@ -43,7 +44,7 @@ class SoundSystem {
     }
   }
 
-  _playTone(frequency, duration, type = 'sine', peakGain = 0.25, endFrequency = null, delaySec = 0, attackSec = 0.015) {
+  _playTone(frequency, duration, type = 'sine', peakGain = 0.25, endFrequency = null, delaySec = 0, attackSec = 0.01) {
     if (peakGain <= 0.0005) return;
     this.init();
     if (!this.ctx) return;
@@ -58,9 +59,9 @@ class SoundSystem {
       const gain = this.ctx.createGain();
 
       osc.type = type;
-      osc.frequency.setValueAtTime(Math.max(24, frequency), startAt);
+      osc.frequency.setValueAtTime(Math.max(22, frequency), startAt);
       if (endFrequency !== null) {
-        osc.frequency.exponentialRampToValueAtTime(Math.max(24, endFrequency), startAt + duration);
+        osc.frequency.exponentialRampToValueAtTime(Math.max(22, endFrequency), startAt + duration);
       }
 
       const atk = Math.min(attackSec, duration * 0.35);
@@ -98,8 +99,8 @@ class SoundSystem {
   setSfxVolume(vol) {
     this.sfxVol = Math.max(0, Math.min(1, Number(vol)));
     if (this.engineGain && this.ctx && this.engineRunning) {
-      const targetGain = this.sfxEnabled ? Math.max(0.0005, this.sfxVol * 0.065) : 0.0005;
-      this.engineGain.gain.setTargetAtTime(targetGain, this.ctx.currentTime, 0.05);
+      const targetGain = this.sfxEnabled ? Math.max(0.0005, this.sfxVol * 0.14) : 0.0005;
+      this.engineGain.gain.setTargetAtTime(targetGain, this.ctx.currentTime, 0.04);
     }
   }
 
@@ -107,7 +108,7 @@ class SoundSystem {
     if (!this.bgmEnabled || this.bgmTimer) return;
     this.init();
 
-    // Gentle, low-profile synthwave backing so SFX & car sounds always stand out clearly
+    // Soft ambient background melody so car & driving SFX always dominate
     const bassNotes = [110.0, 110.0, 130.81, 146.83, 164.81, 146.83, 130.81, 98.0];
     const arpNotes  = [440.0, 523.25, 659.25, 523.25, 587.33, 659.25, 783.99, 659.25];
     const padChords = [220.0, 261.63, 329.63, 293.66];
@@ -121,17 +122,14 @@ class SoundSystem {
       const arpFreq = arpNotes[idx];
       const g = this.bgmVol;
 
-      // Soft warm bass pulse (kept much quieter than SFX)
-      this._playTone(bassFreq, 0.21, 'triangle', g * 0.022, null, 0, 0.02);
-      this._playTone(bassFreq * 0.5, 0.23, 'sine', g * 0.018, null, 0, 0.02);
+      // Soft background bass & pad
+      this._playTone(bassFreq, 0.20, 'sine', g * 0.013, null, 0, 0.025);
+      this._playTone(bassFreq * 0.5, 0.22, 'sine', g * 0.011, null, 0, 0.025);
+      this._playTone(arpFreq, 0.08, 'sine', g * 0.007, arpFreq * 1.005, 0, 0.012);
 
-      // Light pluck arpeggio
-      this._playTone(arpFreq, 0.09, 'sine', g * 0.011, arpFreq * 1.01, 0, 0.01);
-
-      // Subtle warm pad every 2 steps
       if (idx % 2 === 0) {
         const chordRoot = padChords[(this.bgmStep >> 1) % padChords.length];
-        this._playTone(chordRoot, 0.44, 'sine', g * 0.013, null, 0, 0.04);
+        this._playTone(chordRoot, 0.42, 'sine', g * 0.008, null, 0, 0.04);
       }
 
       this.bgmStep++;
@@ -154,32 +152,45 @@ class SoundSystem {
       const now = this.ctx.currentTime;
       const filter = this.ctx.createBiquadFilter();
       filter.type = 'lowpass';
-      filter.frequency.setValueAtTime(220, now);
-      filter.Q.setValueAtTime(1.8, now);
+      filter.frequency.setValueAtTime(320, now);
+      filter.Q.setValueAtTime(2.6, now);
 
       const gain = this.ctx.createGain();
       gain.gain.setValueAtTime(0.0005, now);
 
       const oscPrimary = this.ctx.createOscillator();
-      oscPrimary.type = 'triangle';
-      oscPrimary.frequency.setValueAtTime(54, now);
+      oscPrimary.type = 'sawtooth';
+      oscPrimary.frequency.setValueAtTime(62, now);
 
       const oscSub = this.ctx.createOscillator();
-      oscSub.type = 'sine';
-      oscSub.frequency.setValueAtTime(27, now);
+      oscSub.type = 'triangle';
+      oscSub.frequency.setValueAtTime(31, now);
+
+      const oscGrowl = this.ctx.createOscillator();
+      oscGrowl.type = 'square';
+      oscGrowl.frequency.setValueAtTime(124, now);
+
+      const growlGain = this.ctx.createGain();
+      growlGain.gain.setValueAtTime(0.28, now);
 
       oscPrimary.connect(filter);
       oscSub.connect(filter);
+      oscGrowl.connect(growlGain);
+      growlGain.connect(filter);
+
       filter.connect(gain);
       gain.connect(this.ctx.destination);
 
       oscPrimary.start(now);
       oscSub.start(now);
+      oscGrowl.start(now);
 
       this.engineFilter = filter;
       this.engineGain = gain;
       this.engineOscPrimary = oscPrimary;
       this.engineOscSub = oscSub;
+      this.engineOscGrowl = oscGrowl;
+      this.engineGrowlGain = growlGain;
       this.engineRunning = true;
     } catch (e) {
       this.engineRunning = false;
@@ -199,36 +210,45 @@ class SoundSystem {
     try {
       const now = this.ctx.currentTime;
       const absSpeed = Math.abs(speed);
-      const speedRatio = Math.min(1.25, absSpeed / Math.max(0.5, maxSpeed));
+      const speedRatio = Math.min(1.35, absSpeed / Math.max(0.5, maxSpeed));
       const isReversing = speed < -0.2;
-      const isTurning = (steerLeft || steerRight) && absSpeed > 0.7;
+      const isTurning = (steerLeft || steerRight) && absSpeed > 0.65;
 
-      // Smooth engine note scaling with speed and throttle
-      const idleFreq = isReversing ? 46 : 52;
-      const throttleRev = gas ? 20 : (brake ? -6 : 0);
-      const targetFreq = Math.max(34, Math.min(195, idleFreq + speedRatio * 78 + throttleRev));
+      // Louder, responsive engine RPM pitch & filter sweep
+      const idleFreq = isReversing ? 52 : 60;
+      const throttleRev = gas ? 34 : (brake ? -8 : 0);
+      const targetFreq = Math.max(38, Math.min(240, idleFreq + speedRatio * 105 + throttleRev));
 
-      this.engineOscPrimary.frequency.setTargetAtTime(targetFreq, now, 0.05);
-      this.engineOscSub.frequency.setTargetAtTime(targetFreq * 0.5, now, 0.05);
-      this.engineFilter.frequency.setTargetAtTime(175 + speedRatio * 560 + (gas ? 180 : 0), now, 0.06);
-
-      const baseLevel = (gas || absSpeed > 0.15 || isReversing) ? 0.075 : 0.032;
-      const targetGain = isColliding
-        ? this.sfxVol * 0.025
-        : this.sfxVol * Math.min(0.125, baseLevel + speedRatio * 0.04);
-      this.engineGain.gain.setTargetAtTime(Math.max(0.0005, targetGain), now, 0.05);
-
-      // Gentle reverse chime when backing up
-      if (isReversing && now - this._lastReverseCueAt > 0.5) {
-        this._lastReverseCueAt = now;
-        this._playTone(580, 0.05, 'sine', this.sfxVol * 0.055, 540, 0, 0.008);
+      this.engineOscPrimary.frequency.setTargetAtTime(targetFreq, now, 0.04);
+      this.engineOscSub.frequency.setTargetAtTime(targetFreq * 0.5, now, 0.04);
+      if (this.engineOscGrowl) {
+        this.engineOscGrowl.frequency.setTargetAtTime(targetFreq * 2.0, now, 0.04);
+      }
+      if (this.engineGrowlGain) {
+        this.engineGrowlGain.gain.setTargetAtTime(gas ? 0.42 : 0.22, now, 0.04);
       }
 
-      // Soft cornering grip sound when turning while moving
-      if (isTurning && now - this._lastTurnCueAt > 0.18) {
+      const targetCutoff = 240 + speedRatio * 780 + (gas ? 280 : 0) + (isTurning ? 140 : 0);
+      this.engineFilter.frequency.setTargetAtTime(targetCutoff, now, 0.045);
+
+      // Car engine is clearly louder than BGM while remaining smooth and non-clipping
+      const activeBoost = (gas || absSpeed > 0.15 || isReversing) ? 0.13 : 0.065;
+      const targetGain = isColliding
+        ? this.sfxVol * 0.05
+        : this.sfxVol * Math.min(0.22, activeBoost + speedRatio * 0.075);
+      this.engineGain.gain.setTargetAtTime(Math.max(0.0005, targetGain), now, 0.04);
+
+      // Distinct reverse gear chime when backing up
+      if (isReversing && now - this._lastReverseCueAt > 0.42) {
+        this._lastReverseCueAt = now;
+        this._playTone(680, 0.065, 'triangle', this.sfxVol * 0.12, 620, 0, 0.008);
+      }
+
+      // Crisp cornering/tire grip feedback when turning with speed
+      if (isTurning && now - this._lastTurnCueAt > 0.14) {
         this._lastTurnCueAt = now;
-        const cornerFreq = 155 + speedRatio * 95;
-        this._playTone(cornerFreq, 0.085, 'sine', this.sfxVol * 0.065, cornerFreq * 1.05, 0, 0.015);
+        const cornerFreq = 210 + speedRatio * 150;
+        this._playTone(cornerFreq, 0.095, 'triangle', this.sfxVol * 0.13, cornerFreq * 1.12, 0, 0.01);
       }
     } catch (e) {}
   }
@@ -244,64 +264,70 @@ class SoundSystem {
         this.engineOscSub.stop();
         this.engineOscSub.disconnect();
       }
+      if (this.engineOscGrowl) {
+        this.engineOscGrowl.stop();
+        this.engineOscGrowl.disconnect();
+      }
+      if (this.engineGrowlGain) this.engineGrowlGain.disconnect();
       if (this.engineFilter) this.engineFilter.disconnect();
       if (this.engineGain) this.engineGain.disconnect();
     } catch (e) {}
     this.engineOscPrimary = null;
     this.engineOscSub = null;
+    this.engineOscGrowl = null;
+    this.engineGrowlGain = null;
     this.engineFilter = null;
     this.engineGain = null;
   }
 
   playBeep(frequency, duration, type = 'sine') {
     if (!this.sfxEnabled || this.sfxVol <= 0.005) return;
-    this._playTone(frequency, duration, type, this.sfxVol * 0.22);
+    this._playTone(frequency, duration, type, this.sfxVol * 0.28);
   }
 
   playCountdownTick(stepNumber = 3) {
     if (!this.sfxEnabled || this.sfxVol <= 0.005) return;
     const pitchMap = { 3: 440, 2: 523.25, 1: 659.25 };
     const freq = pitchMap[stepNumber] || 440;
-    this._playTone(freq, 0.16, 'triangle', this.sfxVol * 0.24, freq * 1.02, 0, 0.012);
+    this._playTone(freq, 0.17, 'triangle', this.sfxVol * 0.30, freq * 1.03, 0, 0.01);
   }
 
   playLaunchGoSound() {
     if (!this.sfxEnabled || this.sfxVol <= 0.005) return;
-    this._playTone(523.25, 0.18, 'triangle', this.sfxVol * 0.24, 783.99, 0, 0.01);
-    this._playTone(783.99, 0.26, 'triangle', this.sfxVol * 0.26, 1046.5, 0.07, 0.012);
-    this._playTone(1046.5, 0.32, 'sine', this.sfxVol * 0.20, 1046.5, 0.14, 0.015);
+    this._playTone(523.25, 0.18, 'triangle', this.sfxVol * 0.30, 783.99, 0, 0.01);
+    this._playTone(783.99, 0.26, 'triangle', this.sfxVol * 0.32, 1046.5, 0.06, 0.01);
+    this._playTone(1046.5, 0.34, 'sine', this.sfxVol * 0.24, 1046.5, 0.12, 0.012);
   }
 
   playUpgradeSound() {
     if (!this.sfxEnabled || this.sfxVol <= 0.005) return;
-    this._playTone(587.33, 0.11, 'sine', this.sfxVol * 0.22, null, 0, 0.01);
-    this._playTone(880.0, 0.18, 'triangle', this.sfxVol * 0.24, null, 0.08, 0.012);
+    this._playTone(587.33, 0.12, 'triangle', this.sfxVol * 0.28, null, 0, 0.01);
+    this._playTone(880.0, 0.20, 'triangle', this.sfxVol * 0.30, null, 0.07, 0.01);
   }
 
   playRecoilImpact() {
     if (!this.sfxEnabled || this.sfxVol <= 0.005) return;
-    // Clean low-end bump without harsh buzz
-    this._playTone(125, 0.14, 'triangle', this.sfxVol * 0.32, 38, 0, 0.008);
-    this._playTone(75, 0.12, 'sine', this.sfxVol * 0.26, 32, 0.01, 0.008);
+    // Punchy, low-end wall impact thud
+    this._playTone(150, 0.16, 'triangle', this.sfxVol * 0.42, 42, 0, 0.006);
+    this._playTone(85, 0.15, 'sine', this.sfxVol * 0.36, 30, 0.008, 0.006);
   }
 
   playVictoryFanfare() {
     if (!this.sfxEnabled || this.sfxVol <= 0.005) return;
     this.stopEngineSound();
     this.init();
-    // Clean, uplifting major fanfare with soft sine/triangle blend
     const notes = [
-      { f: 392.00, d: 0.14, t: 0.00, type: 'triangle', v: 0.22 },
-      { f: 523.25, d: 0.14, t: 0.13, type: 'triangle', v: 0.23 },
-      { f: 659.25, d: 0.14, t: 0.26, type: 'triangle', v: 0.24 },
-      { f: 783.99, d: 0.22, t: 0.39, type: 'triangle', v: 0.26 },
-      { f: 659.25, d: 0.13, t: 0.60, type: 'sine',     v: 0.20 },
-      { f: 1046.50, d: 0.48, t: 0.73, type: 'triangle', v: 0.25 },
-      { f: 783.99, d: 0.45, t: 0.75, type: 'sine',     v: 0.18 },
-      { f: 523.25, d: 0.45, t: 0.75, type: 'sine',     v: 0.16 }
+      { f: 392.00, d: 0.14, t: 0.00, type: 'triangle', v: 0.28 },
+      { f: 523.25, d: 0.14, t: 0.13, type: 'triangle', v: 0.29 },
+      { f: 659.25, d: 0.14, t: 0.26, type: 'triangle', v: 0.30 },
+      { f: 783.99, d: 0.22, t: 0.39, type: 'triangle', v: 0.32 },
+      { f: 659.25, d: 0.13, t: 0.60, type: 'sine',     v: 0.24 },
+      { f: 1046.50, d: 0.50, t: 0.73, type: 'triangle', v: 0.32 },
+      { f: 783.99, d: 0.46, t: 0.75, type: 'sine',     v: 0.22 },
+      { f: 523.25, d: 0.46, t: 0.75, type: 'sine',     v: 0.20 }
     ];
     notes.forEach(n => {
-      this._playTone(n.f, n.d, n.type, this.sfxVol * n.v, null, n.t, 0.015);
+      this._playTone(n.f, n.d, n.type, this.sfxVol * n.v, null, n.t, 0.012);
     });
   }
 }
