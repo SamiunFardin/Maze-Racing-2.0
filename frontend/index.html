@@ -193,7 +193,17 @@
   <div id="modal-mp-size" class="fixed inset-0 z-50 bg-slate-950/90 backdrop-blur-lg hidden flex items-center justify-center p-4">
     <div class="max-w-sm w-full bg-slate-900 border border-slate-700 rounded-2xl shadow-2xl p-6 text-center space-y-4">
       <h2 class="text-xl font-bold text-white">Select Multiplayer Grid</h2>
-      <p class="text-xs text-slate-400">Entry fee: 1 Coin (deducted upon race start). Doubled payout multipliers for every grid size!</p>
+
+      <div class="grid grid-cols-2 bg-slate-800 p-1 rounded-xl border border-slate-700">
+        <button id="mp-mode-normal-btn" type="button" onclick="setMultiplayerMazeMode(false)" class="py-2 rounded-lg text-xs font-bold bg-blue-600 text-white shadow">
+          <i class="fa-solid fa-sun mr-1"></i>Normal Maze
+        </button>
+        <button id="mp-mode-night-btn" type="button" onclick="setMultiplayerMazeMode(true)" class="py-2 rounded-lg text-xs font-bold text-slate-400 hover:text-white">
+          <i class="fa-solid fa-moon mr-1"></i>Night Drive
+        </button>
+      </div>
+
+      <p id="mp-mode-desc" class="text-xs text-slate-400">Entry fee: 1 Coin (deducted upon race start). Doubled payout multipliers for every grid size!</p>
       
       <div class="grid grid-cols-2 gap-2">
         <button onclick="joinMultiplayerWithGrid(25)" class="p-3 bg-slate-800 hover:bg-blue-600 rounded-xl font-bold text-xs">25x25 (2x)</button>
@@ -214,6 +224,11 @@
         <i class="fa-solid fa-spinner"></i>
       </div>
       <h2 class="text-xl font-bold text-white">Finding Racers...</h2>
+      <div>
+        <span id="waiting-mode-badge" class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-blue-950 text-blue-300 border border-blue-500/40">
+          <i class="fa-solid fa-sun"></i><span>Standard Maze</span>
+        </span>
+      </div>
       
       <div class="text-[11px] text-slate-400 font-mono">
         Race starting in <span id="waiting-countdown-val" class="text-amber-400 font-bold">10</span>s
@@ -327,7 +342,7 @@
   </div>
 
   <div id="modal-leaderboards" class="fixed inset-0 z-50 bg-slate-950/90 backdrop-blur-lg hidden flex items-center justify-center p-4">
-    <div class="max-w-md w-full bg-slate-900 border border-slate-700 rounded-2xl shadow-2xl p-5 space-y-4 max-h-[85vh] flex flex-col">
+    <div class="max-w-md w-full bg-slate-900 border border-slate-700 rounded-2xl shadow-2xl p-5 space-y-3 max-h-[85vh] flex flex-col">
       <div class="flex justify-between items-center border-b border-slate-800 pb-2">
         <h2 class="text-lg font-bold text-white flex items-center gap-2"><i class="fa-solid fa-trophy text-amber-400"></i> Top 100 Leaderboards</h2>
         <button class="btn-close-modal text-slate-400 hover:text-white p-1" data-close-modal="modal-leaderboards"><i class="fa-solid fa-xmark text-lg"></i></button>
@@ -345,6 +360,9 @@
         <label class="block text-[10px] uppercase text-slate-400 font-bold mb-1">Select Track / Leaderboard (Top 100)</label>
         <select id="lb-level-select" onchange="fetchLeaderboard(this.value)" class="w-full bg-slate-800 border border-slate-700 rounded-xl px-3 py-2 text-white text-xs font-bold focus:outline-none focus:border-blue-500"></select>
       </div>
+
+      <div id="lb-user-summary" class="bg-cyan-950/50 border border-cyan-500/50 rounded-xl p-2.5 hidden"></div>
+
       <div id="lb-list-container" class="space-y-2 overflow-y-auto flex-1 pr-1"></div>
     </div>
   </div>
