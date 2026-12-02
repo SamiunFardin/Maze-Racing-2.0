@@ -4,7 +4,8 @@
  * Frontend client controller managing UI modals, user authentication,
  * fault-tolerant storage persistence (with explicit localStorage persistence
  * for navigation/touch control button positions), garage stats interaction,
- * audio settings, lifetime earnings display, top-100 leaderboards, and Socket.io.
+ * audio settings, lifetime earnings display, top-100 leaderboards, and Socket.io
+ * (including normal and Night Drive multiplayer queues).
  */
 
 let currentUser = null;
@@ -18,6 +19,7 @@ let isNewRegistration = false;
 window.currentRoomId = null;
 window.mpRaceStartTs = null;
 let pendingJoinPayload = null;
+let mpSelectedNightDrive = false;
 
 const CONTROL_POS_STORAGE_KEY = 'tm_nav_control_pos_v1';
 
@@ -220,9 +222,25 @@ socket.on('connect_error', (err) => {
   console.error('[SOCKET] Connection error:', err);
 });
 
+function updateWaitingRoomModeBadge(isNight) {
+  const badge = document.getElementById('waiting-mode-badge');
+  if (!badge) return;
+  if (isNight) {
+    badge.className = 'inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-purple-950 text-purple-300 border border-purple-500/50';
+    badge.innerHTML = '<i class="fa-solid fa-moon"></i><span>Night Drive Dark Maze (1.5x Bonus)</span>';
+  } else {
+    badge.className = 'inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-blue-950 text-blue-300 border border-blue-500/40';
+    badge.innerHTML = '<i class="fa-solid fa-sun"></i><span>Standard Maze</span>';
+  }
+}
+
 socket.on('waiting_room_update', (data) => {
   console.log('[SOCKET] waiting_room_update:', data);
   window.currentRoomId = data.room_id;
+  if (typeof data.is_night_drive === 'boolean') {
+    mpSelectedNightDrive = data.is_night_drive;
+    updateWaitingRoomModeBadge(mpSelectedNightDrive);
+  }
   document.getElementById('waiting-count').innerText = data.count;
   document.getElementById('waiting-players-list').innerHTML = data.players.map(p => `<div>• ${p}</div>`).join('');
 });
@@ -247,11 +265,13 @@ socket.on('start_multiplayer_race', (data) => {
 
   const gridSz = Number(data.grid_size) || 25;
   const sharedSeed = Number(data.seed);
+  const isNight = Boolean(data.is_night_drive);
   prepareAndStartLevel({
     id: `mp_${data.room_id}`,
-    name: "Multiplayer Arena",
+    name: isNight ? "Multiplayer Night Arena" : "Multiplayer Arena",
     size: gridSz,
-    seed: sharedSeed
+    seed: sharedSeed,
+    isNightDrive: isNight
   });
 });
 
@@ -319,7 +339,8 @@ socket.on('player_payout', (data) => {
   }
   updateHUDCoins();
   document.getElementById('victory-final-time').innerText = formatTime(data.time_ms);
-  document.getElementById('victory-rank-display').innerText = `Multiplayer Rank #${data.rank} of ${data.total_players}`;
+  const modeSuffix = data.is_night_drive ? ' • Night Drive (1.5x)' : '';
+  document.getElementById('victory-rank-display').innerText = `Multiplayer Rank #${data.rank} of ${data.total_players}${modeSuffix}`;
   document.getElementById('victory-coin-payout').innerText = `+${data.payout} Coins Earned!`;
   if (data.standings) {
     renderMultiplayerStandings(data.standings);
@@ -618,23 +639,54 @@ document.getElementById('btn-reset-controls').onclick = () => {
   }
 };
 
+function setMultiplayerMazeMode(isNight) {
+  mpSelectedNightDrive = Boolean(isNight);
+  const normalBtn = document.getElementById('mp-mode-normal-btn');
+  const nightBtn = document.getElementById('mp-mode-night-btn');
+  const descEl = document.getElementById('mp-mode-desc');
+
+  if (normalBtn && nightBtn) {
+    if (mpSelectedNightDrive) {
+      normalBtn.className = 'py-2 rounded-lg text-xs font-bold text-slate-400 hover:text-white';
+      nightBtn.className = 'py-2 rounded-lg text-xs font-bold bg-purple-600 text-white shadow';
+    } else {
+      normalBtn.className = 'py-2 rounded-lg text-xs font-bold bg-blue-600 text-white shadow';
+      nightBtn.className = 'py-2 rounded-lg text-xs font-bold text-slate-400 hover:text-white';
+    }
+  }
+  if (descEl) {
+    descEl.innerText = mpSelectedNightDrive
+      ? "Night Drive Dark Maze: Limited headlight visibility, minimap hidden, and 1.5x bonus payout!"
+      : "Entry fee: 1 Coin (deducted upon race start). Doubled payout multipliers for every grid size!";
+  }
+}
+
 function openMultiplayerSizeModal() {
   document.getElementById('modal-menu').classList.add('hidden');
+  setMultiplayerMazeMode(false);
   openModal('modal-mp-size');
 }
 
-function joinMultiplayerWithGrid(gridSize) {
+function joinMultiplayerWithGrid(gridSize, isNightDrive = mpSelectedNightDrive) {
   if (userCoins < 1) {
     alert("Insufficient coins! Multiplayer entry requires 1 coin.");
     return;
   }
+  const nightFlag = Boolean(isNightDrive);
+  mpSelectedNightDrive = nightFlag;
   document.getElementById('modal-mp-size').classList.add('hidden');
   openModal('modal-waiting-room');
+  updateWaitingRoomModeBadge(nightFlag);
   document.getElementById('waiting-countdown-val').innerText = "10";
   document.getElementById('waiting-players-list').innerHTML = `<div>• ${currentUser || 'Driver'}</div>`;
   resetMultiplayerClientState();
   
-  const payload = { username: currentUser, grid_size: gridSize, color: car.color };
+  const payload = {
+    username: currentUser,
+    grid_size: gridSize,
+    is_night_drive: nightFlag,
+    color: car.color
+  };
 
   if (socket.connected) {
     socket.emit('join_multiplayer', payload);
