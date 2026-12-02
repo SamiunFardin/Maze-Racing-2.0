@@ -2,10 +2,11 @@
  * game.js
  * -------
  * Core 2D maze racing engine handling deterministic seeded maze generation,
- * 1300-level standard and night-drive campaign progression, fixed-timestep
- * vehicle physics, collision penalties, viewport-culled canvas rendering,
- * minimap/zoomable full-map views, persisted navigation/control positions,
- * and touch/keyboard input bindings.
+ * 1300-level standard and night-drive campaign progression, multiplayer
+ * normal and night-drive dark mazes, fixed-timestep vehicle physics,
+ * collision penalties, brick-wall & curb-lined road rendering, viewport-culled
+ * canvas rendering, minimap/zoomable full-map views, persisted navigation/control
+ * positions, and touch/keyboard input bindings.
  */
 
 function LCG(seed) {
@@ -103,10 +104,18 @@ const generatedMazesCache = {};
 function getOrGenerateMaze(cfg) {
   const numericSize = Number(cfg.size);
   const numericSeed = Math.floor(Number(cfg.seed));
-  const cacheKey = `${cfg.isNightDrive ? 'night_' : 'std_'}_${cfg.id}_${numericSize}_${numericSeed}`;
+  const isNight = Boolean(cfg.isNightDrive);
+  const cacheKey = `${isNight ? 'night_' : 'std_'}_${cfg.id}_${numericSize}_${numericSeed}`;
   if (!generatedMazesCache[cacheKey]) {
     const gen = generateDFSComplexMaze(numericSize, numericSize, numericSeed);
-    generatedMazesCache[cacheKey] = { ...cfg, size: numericSize, seed: numericSeed, ...gen, sizeLabel: `${numericSize}x${numericSize}` };
+    generatedMazesCache[cacheKey] = {
+      ...cfg,
+      size: numericSize,
+      seed: numericSeed,
+      isNightDrive: isNight,
+      ...gen,
+      sizeLabel: `${numericSize}x${numericSize}`
+    };
   }
   return generatedMazesCache[cacheKey];
 }
@@ -171,6 +180,26 @@ const ctx = canvas.getContext('2d');
 const fullMapCanvas = document.getElementById('fullMapCanvas');
 const fullMapCtx = fullMapCanvas.getContext('2d');
 const TILE_SIZE = 70;
+
+// Visual theme palette modeled after staggered navy-slate brick walls,
+// yellow/blue-slate hazard curbs, and dark asphalt roads with center markings.
+const MAZE_THEME = {
+  outerVoid: '#070b12',
+  brickBase: '#1b3154',
+  brickAlt: '#162846',
+  brickHighlight: '#2a4773',
+  brickMortar: '#0b1424',
+  roadAsphalt: '#161b24',
+  roadEdgeShadow: '#0d1117',
+  roadLaneDash: 'rgba(226, 232, 240, 0.24)',
+  curbYellow: '#eab308',
+  curbBlue: '#1e3a8a',
+  curbAccent: '#94a3b8',
+  startLight: '#3b82f6',
+  startDark: '#0f172a',
+  finishLight: '#f59e0b',
+  finishDark: '#111827'
+};
 
 window.addEventListener('load', () => {
   resizeCanvas();
@@ -428,7 +457,8 @@ function getRandomTip() {
 
 function prepareAndStartLevel(mazeConfig) {
   currentMaze = getOrGenerateMaze(mazeConfig);
-  document.getElementById('hud-level-title').innerText = `${currentMaze.name} (${currentMaze.sizeLabel})`;
+  const modeTag = currentMaze.isNightDrive ? ' • Night Drive' : '';
+  document.getElementById('hud-level-title').innerText = `${currentMaze.name} (${currentMaze.sizeLabel})${modeTag}`;
 
   if (typeof window.applyControlPosition === 'function') {
     window.applyControlPosition();
@@ -581,6 +611,152 @@ function updatePhysics() {
   }
 }
 
+function isWallCell(r, c) {
+  if (!currentMaze || r < 0 || r >= currentMaze.rows || c < 0 || c >= currentMaze.cols) {
+    return true;
+  }
+  return currentMaze.grid[r][c] === 1;
+}
+
+function drawBrickWallTile(context, r, c, x, y, size) {
+  context.fillStyle = MAZE_THEME.brickMortar;
+  context.fillRect(x, y, size, size);
+
+  const brickRows = 4;
+  const brickCols = 2;
+  const bh = size / brickRows;
+  const bw = size / brickCols;
+  const mortar = Math.max(1.5, size * 0.032);
+  const rowParity = (r + c) % 2;
+
+  for (let br = 0; br < brickRows; br++) {
+    const staggerOffset = ((br + rowParity) % 2 === 1) ? -bw * 0.5 : 0;
+    const by = y + br * bh;
+
+    for (let bc = -1; bc <= brickCols; bc++) {
+      const rawX = x + bc * bw + staggerOffset;
+      const bx = Math.max(x, rawX);
+      const rightEdge = Math.min(x + size, rawX + bw);
+      const drawW = rightEdge - bx;
+      const drawH = bh - mortar;
+
+      if (drawW > 1.5 && drawH > 1.5) {
+        const shadeToggle = (r * 7 + c * 13 + br * 3 + Math.abs(bc)) % 3;
+        context.fillStyle = shadeToggle === 0 ? MAZE_THEME.brickBase : MAZE_THEME.brickAlt;
+        context.fillRect(bx + mortar * 0.4, by + mortar * 0.4, Math.max(1, drawW - mortar * 0.8), Math.max(1, drawH - mortar * 0.6));
+
+        // Top bevel highlight for tactile brick relief
+        context.fillStyle = MAZE_THEME.brickHighlight;
+        context.fillRect(bx + mortar * 0.4, by + mortar * 0.4, Math.max(1, drawW - mortar * 0.8), Math.max(1, drawH * 0.2));
+      }
+    }
+  }
+}
+
+function drawCurbStrip(context, x1, y1, x2, y2, thickness, segments = 7) {
+  const dx = x2 - x1;
+  const dy = y2 - y1;
+  const len = Math.hypot(dx, dy);
+  if (len <= 0.5) return;
+
+  const angle = Math.atan2(dy, dx);
+  const segLen = len / segments;
+
+  context.save();
+  context.translate(x1, y1);
+  context.rotate(angle);
+
+  for (let i = 0; i < segments; i++) {
+    const sx = i * segLen;
+    context.fillStyle = i % 2 === 0 ? MAZE_THEME.curbYellow : MAZE_THEME.curbBlue;
+    context.fillRect(sx, -thickness / 2, segLen + 0.35, thickness);
+  }
+
+  // Crisp outer edge line along curb
+  context.strokeStyle = 'rgba(15, 23, 42, 0.85)';
+  context.lineWidth = Math.max(1, thickness * 0.16);
+  context.strokeRect(0, -thickness / 2, len, thickness);
+
+  context.restore();
+}
+
+function drawRoadTile(context, r, c, x, y, size) {
+  // Base asphalt surface
+  context.fillStyle = MAZE_THEME.roadAsphalt;
+  context.fillRect(x, y, size, size);
+
+  const wallTop = isWallCell(r - 1, c);
+  const wallBottom = isWallCell(r + 1, c);
+  const wallLeft = isWallCell(r, c - 1);
+  const wallRight = isWallCell(r, c + 1);
+
+  // Subtle center lane markings along straight paths
+  context.save();
+  context.strokeStyle = MAZE_THEME.roadLaneDash;
+  context.lineWidth = Math.max(1.5, size * 0.025);
+  context.setLineDash([size * 0.11, size * 0.11]);
+
+  if (wallLeft && wallRight && !wallTop && !wallBottom) {
+    // Vertical corridor center line
+    context.beginPath();
+    context.moveTo(x + size * 0.5, y + size * 0.08);
+    context.lineTo(x + size * 0.5, y + size * 0.92);
+    context.stroke();
+  } else if (wallTop && wallBottom && !wallLeft && !wallRight) {
+    // Horizontal corridor center line
+    context.beginPath();
+    context.moveTo(x + size * 0.08, y + size * 0.5);
+    context.lineTo(x + size * 0.92, y + size * 0.5);
+    context.stroke();
+  }
+  context.restore();
+
+  // Hazard curbs along edges bordering wall blocks
+  const curbThick = Math.max(4, size * 0.095);
+  const inset = curbThick * 0.5;
+
+  if (wallTop) {
+    drawCurbStrip(context, x, y + inset, x + size, y + inset, curbThick, 7);
+  }
+  if (wallBottom) {
+    drawCurbStrip(context, x, y + size - inset, x + size, y + size - inset, curbThick, 7);
+  }
+  if (wallLeft) {
+    drawCurbStrip(context, x + inset, y, x + inset, y + size, curbThick, 7);
+  }
+  if (wallRight) {
+    drawCurbStrip(context, x + size - inset, y, x + size - inset, y + size, curbThick, 7);
+  }
+
+  // Corner post / end-cap accents where two adjacent curbs meet or a dead-end cap occurs
+  const capSize = Math.max(6, size * 0.14);
+  const drawCap = (cx, cy) => {
+    context.fillStyle = MAZE_THEME.curbBlue;
+    context.fillRect(cx - capSize / 2, cy - capSize / 2, capSize, capSize);
+    context.strokeStyle = MAZE_THEME.curbYellow;
+    context.lineWidth = Math.max(1.2, size * 0.022);
+    context.strokeRect(cx - capSize / 2, cy - capSize / 2, capSize, capSize);
+  };
+
+  if (wallTop && wallLeft) drawCap(x + inset, y + inset);
+  if (wallTop && wallRight) drawCap(x + size - inset, y + inset);
+  if (wallBottom && wallLeft) drawCap(x + inset, y + size - inset);
+  if (wallBottom && wallRight) drawCap(x + size - inset, y + size - inset);
+}
+
+function drawCheckeredZone(context, x, y, size, lightColor, darkColor, borderColor, cells = 6) {
+  const step = size / cells;
+  for (let r = 0; r < cells; r++) {
+    for (let c = 0; c < cells; c++) {
+      context.fillStyle = (r + c) % 2 === 0 ? lightColor : darkColor;
+      context.fillRect(x + c * step, y + r * step, step + 0.4, step + 0.4);
+    }
+  }
+  context.strokeStyle = borderColor;
+  context.lineWidth = Math.max(2, size * 0.045);
+  context.strokeRect(x + 1, y + 1, size - 2, size - 2);
+}
+
 function drawVehicleShape(context, width, height, radius, fillStyle, strokeStyle, lineWidth) {
   context.fillStyle = fillStyle;
   context.beginPath();
@@ -618,7 +794,9 @@ function drawNameTag(context, label, x, y, bgColor = 'rgba(15, 23, 42, 0.85)', t
 }
 
 function renderWorld() {
-  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  ctx.fillStyle = MAZE_THEME.outerVoid;
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+
   const screenCenterX = canvas.width / 2;
   const screenCenterY = canvas.height / 2;
 
@@ -651,13 +829,35 @@ function renderWorld() {
       if (dx * dx + dySq > cullRadiusSq) continue;
 
       if (currentMaze.grid[r][c] === 1) {
-        ctx.fillStyle = '#1e293b'; ctx.fillRect(x, y, TILE_SIZE, TILE_SIZE);
-        ctx.strokeStyle = '#3b82f6'; ctx.lineWidth = 2; ctx.strokeRect(x + 1, y + 1, TILE_SIZE - 2, TILE_SIZE - 2);
+        drawBrickWallTile(ctx, r, c, x, y, TILE_SIZE);
       } else {
-        ctx.fillStyle = '#0f172a'; ctx.fillRect(x, y, TILE_SIZE, TILE_SIZE);
+        drawRoadTile(ctx, r, c, x, y, TILE_SIZE);
       }
     }
   }
+
+  // Start & Finish Checkered Zones
+  drawCheckeredZone(
+    ctx,
+    currentMaze.start.x * TILE_SIZE,
+    currentMaze.start.y * TILE_SIZE,
+    TILE_SIZE,
+    'rgba(59, 130, 246, 0.55)',
+    'rgba(15, 23, 42, 0.85)',
+    '#38bdf8',
+    6
+  );
+
+  drawCheckeredZone(
+    ctx,
+    currentMaze.finish.x * TILE_SIZE,
+    currentMaze.finish.y * TILE_SIZE,
+    TILE_SIZE,
+    'rgba(250, 204, 21, 0.82)',
+    'rgba(15, 23, 42, 0.88)',
+    '#facc15',
+    6
+  );
 
   if (carTrailPath.length > 1) {
     ctx.strokeStyle = '#38bdf8'; ctx.lineWidth = 6; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
@@ -666,11 +866,6 @@ function renderWorld() {
     for (let i = 1; i < carTrailPath.length; i++) ctx.lineTo(carTrailPath[i].x, carTrailPath[i].y);
     ctx.stroke();
   }
-
-  ctx.fillStyle = 'rgba(16, 185, 129, 0.45)';
-  ctx.fillRect(currentMaze.start.x * TILE_SIZE, currentMaze.start.y * TILE_SIZE, TILE_SIZE, TILE_SIZE);
-  ctx.fillStyle = 'rgba(245, 158, 11, 0.5)';
-  ctx.fillRect(currentMaze.finish.x * TILE_SIZE, currentMaze.finish.y * TILE_SIZE, TILE_SIZE, TILE_SIZE);
 
   // Render opponent ghosts + upright usernames in Multiplayer
   for (let sid in multiplayerGhosts) {
@@ -748,7 +943,7 @@ function renderMiniMap() {
   minimapRect = { x, y, size: mapSize };
 
   ctx.save();
-  ctx.fillStyle = 'rgba(15, 23, 42, 0.92)';
+  ctx.fillStyle = MAZE_THEME.roadAsphalt;
   ctx.fillRect(x, y, mapSize, mapSize);
   ctx.strokeStyle = '#3b82f6';
   ctx.lineWidth = 1.5;
@@ -759,18 +954,18 @@ function renderMiniMap() {
   const scaleX = mapSize / (currentMaze.cols * TILE_SIZE);
   const scaleY = mapSize / (currentMaze.rows * TILE_SIZE);
 
-  // Walls
+  // Brick-toned Walls on Minimap
   for (let r = 0; r < currentMaze.rows; r++) {
     for (let c = 0; c < currentMaze.cols; c++) {
       if (currentMaze.grid[r][c] === 1) {
-        ctx.fillStyle = '#475569';
+        ctx.fillStyle = (r + c) % 2 === 0 ? MAZE_THEME.brickBase : MAZE_THEME.brickAlt;
         ctx.fillRect(x + c * cellW, y + r * cellH, Math.max(1, cellW), Math.max(1, cellH));
       }
     }
   }
 
-  // Start Marker (Bright Green)
-  ctx.fillStyle = '#10b981';
+  // Start Marker (Bright Blue/Cyan)
+  ctx.fillStyle = '#38bdf8';
   ctx.fillRect(
     x + currentMaze.start.x * cellW - 1,
     y + currentMaze.start.y * cellH - 1,
@@ -779,7 +974,7 @@ function renderMiniMap() {
   );
 
   // Finish Marker (Bright Gold/Amber)
-  ctx.fillStyle = '#f59e0b';
+  ctx.fillStyle = '#facc15';
   ctx.fillRect(
     x + currentMaze.finish.x * cellW - 1,
     y + currentMaze.finish.y * cellH - 1,
@@ -846,16 +1041,22 @@ function renderFullMazeMap() {
 
   fullMapCtx.save();
 
-  // Draw Maze Grid
+  // Draw Maze Grid matching brick walls & asphalt roads
   for (let r = 0; r < currentMaze.rows; r++) {
     for (let c = 0; c < currentMaze.cols; c++) {
-      fullMapCtx.fillStyle = currentMaze.grid[r][c] === 1 ? '#1e3a8a' : '#0f172a';
-      fullMapCtx.fillRect(offsetX + c * tileSize, offsetY + r * tileSize, tileSize + 0.5, tileSize + 0.5);
+      const tx = offsetX + c * tileSize;
+      const ty = offsetY + r * tileSize;
+      if (currentMaze.grid[r][c] === 1) {
+        fullMapCtx.fillStyle = (r + c) % 2 === 0 ? MAZE_THEME.brickBase : MAZE_THEME.brickAlt;
+      } else {
+        fullMapCtx.fillStyle = MAZE_THEME.roadAsphalt;
+      }
+      fullMapCtx.fillRect(tx, ty, tileSize + 0.5, tileSize + 0.5);
     }
   }
 
-  // Draw Start Tile (Green)
-  fullMapCtx.fillStyle = '#10b981';
+  // Draw Start Tile
+  fullMapCtx.fillStyle = '#38bdf8';
   fullMapCtx.fillRect(
     offsetX + currentMaze.start.x * tileSize,
     offsetY + currentMaze.start.y * tileSize,
@@ -864,7 +1065,7 @@ function renderFullMazeMap() {
   );
 
   // Draw Finish Tile (Amber/Gold)
-  fullMapCtx.fillStyle = '#f59e0b';
+  fullMapCtx.fillStyle = '#facc15';
   fullMapCtx.fillRect(
     offsetX + currentMaze.finish.x * tileSize,
     offsetY + currentMaze.finish.y * tileSize,
