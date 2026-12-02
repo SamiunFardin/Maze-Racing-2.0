@@ -2,8 +2,9 @@
 socket_server.py
 ----------------
 ASGI WebSocket server configuration using python-socketio to manage
-real-time multiplayer lobby matchmaking, countdowns, race synchronization,
-forfeits, doubled grid multipliers, and background reward distribution.
+real-time multiplayer lobby matchmaking (normal and night-drive mazes),
+countdowns, race synchronization, forfeits, doubled grid multipliers,
+night-drive bonus payouts, and background reward distribution.
 """
 
 import socketio
@@ -71,6 +72,7 @@ fastapi_app.mount("/", StaticFiles(directory="frontend", html=True), name="front
 rooms = {}
 # Doubled payout multipliers for each grid size
 GRID_MULTIPLIERS = {25: 2, 50: 8, 75: 18, 100: 32, 150: 72, 200: 128}
+NIGHT_DRIVE_MP_BONUS = 1.5
 
 
 async def start_race_for_room(room_id: str):
@@ -86,9 +88,10 @@ async def start_race_for_room(room_id: str):
     room["initial_player_count"] = max(1, len(room["players"]))
     room_seed = int(room["seed"])
     room_grid_size = int(room["grid_size"])
+    room_night_drive = bool(room.get("is_night_drive", False))
     # Account for the 3-second pre-race "3-2-1-GO" overlay on clients
     room["race_start_ts"] = time.time() + 3.0
-    print(f"[SERVER] Launching race for room {room_id} with {len(room['players'])} players (Seed: {room_seed}, Grid: {room_grid_size}).")
+    print(f"[SERVER] Launching race for room {room_id} with {len(room['players'])} players (Seed: {room_seed}, Grid: {room_grid_size}, Night: {room_night_drive}).")
 
     for sid, pdata in list(room["players"].items()):
         username = pdata["username"]
@@ -100,6 +103,7 @@ async def start_race_for_room(room_id: str):
         {
             "room_id": room_id,
             "grid_size": room_grid_size,
+            "is_night_drive": room_night_drive,
             "seed": room_seed,
             "race_start_ts": room["race_start_ts"]
         },
@@ -189,7 +193,12 @@ async def handle_forfeit_or_disconnect(sid: str):
                     player_list = [p["username"] for p in room["players"].values()]
                     await sio.emit(
                         "waiting_room_update",
-                        {"room_id": r_id, "players": player_list, "count": len(player_list)},
+                        {
+                            "room_id": r_id,
+                            "is_night_drive": bool(room.get("is_night_drive", False)),
+                            "players": player_list,
+                            "count": len(player_list)
+                        },
                         room=r_id
                     )
             else:
@@ -215,10 +224,11 @@ async def connect(sid, environ):
 
 @sio.on('join_multiplayer')
 async def join_multiplayer(sid, data):
-    """Assigns player to a waiting room matching grid_size and awaits socket room entry."""
+    """Assigns player to a waiting room matching grid_size and mode (normal vs night drive)."""
     username = data.get("username") or f"Guest_{sid[:4]}"
     grid_size = int(data.get("grid_size", 25))
-    print(f"[SERVER] join_multiplayer from {username} | grid={grid_size} | sid={sid}")
+    is_night_drive = bool(data.get("is_night_drive", False))
+    print(f"[SERVER] join_multiplayer from {username} | grid={grid_size} | night={is_night_drive} | sid={sid}")
 
     if username in USERS_DB and USERS_DB[username]["coins"] < 1:
         await sio.emit("error_message", {"detail": "Multiplayer entry requires 1 coin!"}, room=sid)
@@ -228,17 +238,24 @@ async def join_multiplayer(sid, data):
 
     target_room = None
     for r_id, room in rooms.items():
-        if int(room["grid_size"]) == grid_size and room["status"] == "waiting" and len(room["players"]) < 20:
+        if (
+            int(room["grid_size"]) == grid_size
+            and bool(room.get("is_night_drive", False)) == is_night_drive
+            and room["status"] == "waiting"
+            and len(room["players"]) < 20
+        ):
             target_room = r_id
             break
 
     is_new_room = False
     if not target_room:
         is_new_room = True
-        target_room = f"room_{grid_size}_{random.randint(1000, 9999)}"
+        mode_tag = "night" if is_night_drive else "day"
+        target_room = f"room_{mode_tag}_{grid_size}_{random.randint(1000, 9999)}"
         rooms[target_room] = {
             "room_id": target_room,
             "grid_size": grid_size,
+            "is_night_drive": is_night_drive,
             "seed": random.randint(100000, 999999),
             "players": {},
             "initial_player_count": 0,
@@ -250,7 +267,7 @@ async def join_multiplayer(sid, data):
             "remaining": 10,
             "race_start_ts": None
         }
-        print(f"[SERVER] Created new room: {target_room} with shared seed: {rooms[target_room]['seed']}")
+        print(f"[SERVER] Created new room: {target_room} with shared seed: {rooms[target_room]['seed']} (night={is_night_drive})")
 
     rooms[target_room]["players"][sid] = {
         "username": username,
@@ -267,6 +284,7 @@ async def join_multiplayer(sid, data):
         "waiting_room_update",
         {
             "room_id": target_room,
+            "is_night_drive": bool(rooms[target_room].get("is_night_drive", False)),
             "players": player_list,
             "count": len(player_list)
         },
@@ -301,7 +319,11 @@ async def player_finished(sid, data):
             rank = len(room["finishing_order"]) + 1
             total = max(1, room["initial_player_count"])
             multiplier = GRID_MULTIPLIERS.get(room["grid_size"], 2)
-            payout = max(1, (total - rank + 1)) * multiplier
+            raw_payout = max(1, (total - rank + 1)) * multiplier
+            if room.get("is_night_drive", False):
+                payout = max(1, int(round(raw_payout * NIGHT_DRIVE_MP_BONUS)))
+            else:
+                payout = raw_payout
 
             username = room["players"][sid]["username"]
             if username in USERS_DB:
@@ -320,6 +342,7 @@ async def player_finished(sid, data):
                 "rank": rank,
                 "total_players": total,
                 "payout": payout,
+                "is_night_drive": bool(room.get("is_night_drive", False)),
                 "time_ms": elapsed_ms,
                 "total_coins": USERS_DB[username]["coins"] if username in USERS_DB else 0,
                 "lifetime_earnings": USERS_DB[username].get("lifetime_earnings", 0) if username in USERS_DB else 0,
