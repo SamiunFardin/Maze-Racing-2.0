@@ -296,6 +296,25 @@ body {
   -webkit-backdrop-filter: blur(12px);
 }
 
+#modal-auth,
+#modal-menu,
+#modal-daily-menu,
+#modal-mp-size,
+#modal-waiting-room,
+#modal-profile,
+#modal-levels,
+#modal-night-levels,
+#modal-garage,
+#modal-settings,
+#modal-leaderboards,
+#modal-reward-tiers {
+  background:
+    radial-gradient(ellipse at 50% 12%, rgba(43, 108, 184, 0.16), transparent 54%),
+    rgba(4, 8, 15, 0.55) !important;
+  backdrop-filter: blur(5px);
+  -webkit-backdrop-filter: blur(5px);
+}
+
 [id^="modal-"] > div {
   position: relative;
   overflow: hidden;
@@ -453,8 +472,8 @@ body .neon-text {
 }
 
 #modal-menu button.bg-purple-600 {
-  background: linear-gradient(180deg, #392d63, #211b3c) !important;
-  border-color: rgba(173, 146, 255, 0.38) !important;
+  background: linear-gradient(180deg, #2b6cb8, #17365f) !important;
+  border-color: rgba(104, 169, 247, 0.48) !important;
 }
 
 #modal-menu button.bg-amber-600 {
@@ -617,5 +636,356 @@ body .neon-text {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
+  }
+}
+
+/* Animated maze backdrop for non-racing screens. */
+#menu-maze-background {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  display: none;
+  width: 100vw;
+  height: 100vh;
+  height: 100dvh;
+  opacity: 0.78;
+  pointer-events: none;
+}
+
+#splash-screen {
+  isolation: isolate;
+  overflow: hidden;
+  background:
+    radial-gradient(ellipse at 50% 30%, rgba(35, 83, 142, 0.22), transparent 48%),
+    linear-gradient(rgba(7, 12, 20, 0.74), rgba(7, 12, 20, 0.91));
+}
+
+#splash-screen::before {
+  position: absolute;
+  inset: -35%;
+  z-index: -1;
+  content: '';
+  pointer-events: none;
+  background-image:
+    linear-gradient(rgba(75, 145, 232, 0.07) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(75, 145, 232, 0.07) 1px, transparent 1px);
+  background-size: 44px 44px;
+  transform: perspective(520px) rotateX(58deg) scale(1.4);
+  transform-origin: center 72%;
+  animation: splash-grid-drift 24s linear infinite;
+  -webkit-mask-image: radial-gradient(ellipse at center, #000 0%, transparent 72%);
+  mask-image: radial-gradient(ellipse at center, #000 0%, transparent 72%);
+}
+
+.splash-content {
+  display: grid;
+  justify-items: center;
+  gap: clamp(0.7rem, 2.2vh, 1.15rem);
+  width: min(100%, 22rem);
+  padding: 1rem 0;
+}
+
+.splash-crest {
+  position: relative;
+  width: clamp(5.5rem, 18vh, 7rem);
+  height: clamp(5.5rem, 18vh, 7rem);
+  filter: drop-shadow(0 10px 24px rgba(0, 0, 0, 0.45));
+  animation: splash-car-float 3.2s ease-in-out infinite;
+}
+
+.splash-crest svg {
+  width: 100%;
+  height: 100%;
+}
+
+.splash-crest-sheen {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  pointer-events: none;
+  background: linear-gradient(110deg, transparent 35%, rgba(255, 255, 255, 0.14) 50%, transparent 65%);
+  transform: translateX(-120%);
+  animation: splash-sheen 3.4s ease-in-out infinite;
+}
+
+.splash-brand {
+  display: grid;
+  justify-items: center;
+}
+
+.splash-kicker {
+  color: #68a9f7;
+  font-size: 0.6rem;
+  font-weight: 850;
+  letter-spacing: 0.28em;
+}
+
+.splash-title {
+  margin: 0.12rem 0 0;
+  color: #ffe082;
+  font-size: clamp(1.8rem, 8vw, 2.35rem);
+  font-style: italic;
+  font-weight: 950;
+  letter-spacing: 0.045em;
+  line-height: 1.05;
+  text-shadow: 0 3px 0 #091322, 0 8px 22px rgba(0, 0, 0, 0.7);
+}
+
+.splash-title-rule {
+  width: 78%;
+  height: 3px;
+  margin-top: 0.45rem;
+  border-radius: 99px;
+  background: linear-gradient(90deg, transparent, #68a9f7 25%, #ffca28 50%, #68a9f7 75%, transparent);
+  box-shadow: 0 0 12px rgba(255, 202, 40, 0.34);
+}
+
+.splash-brand p {
+  margin: 0.4rem 0 0;
+  color: #9bb3d1;
+  font-size: 0.74rem;
+  letter-spacing: 0.035em;
+}
+
+.splash-route-card {
+  width: 100%;
+  padding: 0.4rem;
+  border: 1px solid rgba(75, 145, 232, 0.34);
+  border-radius: 1rem;
+  background: linear-gradient(145deg, rgba(19, 39, 65, 0.84), rgba(7, 13, 23, 0.9));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05), 0 12px 28px rgba(0, 0, 0, 0.3);
+}
+
+.splash-route-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.1rem 0.35rem 0.35rem;
+  color: #9bb3d1;
+  font-size: 0.55rem;
+  font-weight: 850;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+}
+
+.splash-route-heading span:last-child {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  color: #d6e4f5;
+}
+
+.splash-route-heading i,
+.splash-status-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #ffca28;
+  box-shadow: 0 0 9px rgba(255, 202, 40, 0.7);
+  animation: splash-status-pulse 1.2s ease-in-out infinite;
+}
+
+.splash-route-card svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.splash-route-line {
+  stroke-dasharray: 8 12;
+  animation: splash-route-flow 2.2s linear infinite;
+  filter: drop-shadow(0 0 3px rgba(255, 202, 40, 0.64));
+}
+
+.splash-status {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  color: #c2d4ea;
+  font-size: 0.6rem;
+  font-weight: 850;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+}
+
+.splash-progress-track {
+  width: min(100%, 17rem);
+  height: 7px;
+  overflow: hidden;
+  padding: 1px;
+  border: 1px solid rgba(75, 145, 232, 0.38);
+  border-radius: 99px;
+  background: #0c1524;
+}
+
+#splash-bar {
+  width: 38%;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, #2b6cb8, #68a9f7 45%, #ffca28);
+  box-shadow: 0 0 10px rgba(104, 169, 247, 0.42);
+  animation: splash-progress-sweep 1.6s ease-in-out infinite;
+}
+
+.splash-tip-card {
+  width: 100%;
+  padding: 0.7rem 0.8rem;
+  border: 1px solid rgba(75, 145, 232, 0.2);
+  border-radius: 0.8rem;
+  background: rgba(10, 20, 35, 0.8);
+  text-align: left;
+}
+
+.splash-tip-card > span {
+  color: #ffca28;
+  font-size: 0.6rem;
+  font-weight: 850;
+  letter-spacing: 0.12em;
+}
+
+.splash-tip-card > span i {
+  margin-right: 0.3rem;
+  color: #68a9f7;
+}
+
+.splash-tip-card p {
+  margin: 0.25rem 0 0;
+  color: #d6e4f5;
+  font-size: 0.72rem;
+  line-height: 1.45;
+}
+
+@keyframes splash-grid-drift {
+  to { background-position: 0 88px, 88px 0; }
+}
+
+@keyframes splash-car-float {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-4px); }
+}
+
+@keyframes splash-sheen {
+  0%, 30% { transform: translateX(-120%); }
+  70%, 100% { transform: translateX(120%); }
+}
+
+@keyframes splash-route-flow {
+  to { stroke-dashoffset: -40; }
+}
+
+@keyframes splash-progress-sweep {
+  from { transform: translateX(-120%); }
+  to { transform: translateX(290%); }
+}
+
+@keyframes splash-status-pulse {
+  50% { opacity: 0.38; transform: scale(0.78); }
+}
+
+/* Retain the blue/amber brand accents on dynamically populated panels too. */
+#modal-menu .text-emerald-400,
+#modal-menu .text-emerald-300,
+#modal-profile .text-emerald-400,
+#modal-profile .text-emerald-300,
+#modal-garage .text-emerald-400,
+#modal-garage .text-emerald-300,
+#modal-leaderboards .text-emerald-400,
+#modal-leaderboards .text-emerald-300,
+#modal-waiting-room .text-emerald-400,
+#modal-waiting-room .text-emerald-300 {
+  color: #68a9f7 !important;
+}
+
+#modal-menu .text-cyan-400,
+#modal-menu .text-sky-400,
+#modal-profile .text-cyan-400,
+#modal-garage .text-cyan-400,
+#modal-leaderboards .text-cyan-400 {
+  color: #ffca28 !important;
+}
+
+[id^="modal-"] .text-emerald-400,
+[id^="modal-"] .text-emerald-300 {
+  color: #68a9f7 !important;
+}
+
+[id^="modal-"] .text-indigo-400,
+[id^="modal-"] .text-purple-400,
+[id^="modal-"] .text-cyan-400,
+[id^="modal-"] .text-sky-400 {
+  color: #68a9f7 !important;
+}
+
+[id^="modal-"] button.bg-purple-600,
+[id^="modal-"] button.bg-indigo-600 {
+  background: linear-gradient(180deg, #2b6cb8, #17365f) !important;
+  border-color: rgba(104, 169, 247, 0.48) !important;
+}
+
+[id^="modal-"] button.bg-emerald-600 {
+  color: #d6e4f5 !important;
+  background: linear-gradient(180deg, #1d3655, #101c30) !important;
+  border-color: rgba(104, 169, 247, 0.3) !important;
+}
+
+[id^="modal-"] button.bg-rose-600 {
+  background: linear-gradient(180deg, #a83246, #651c2b) !important;
+  border-color: rgba(251, 113, 133, 0.42) !important;
+}
+
+#modal-waiting-room #waiting-mode-badge {
+  color: #d6e4f5 !important;
+  background: rgba(23, 42, 71, 0.88) !important;
+  border-color: rgba(104, 169, 247, 0.42) !important;
+}
+
+@media (max-height: 620px) {
+  .splash-content {
+    gap: 0.55rem;
+  }
+
+  .splash-crest {
+    width: 5rem;
+    height: 5rem;
+  }
+
+  .splash-tip-card {
+    padding: 0.5rem 0.65rem;
+  }
+}
+
+@media (max-height: 420px) {
+  .splash-tip-card {
+    display: none;
+  }
+
+  .splash-crest {
+    width: 4.25rem;
+    height: 4.25rem;
+  }
+
+  .splash-route-card svg {
+    max-height: 17vh;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #splash-screen::before,
+  .splash-crest,
+  .splash-crest-sheen,
+  .splash-route-line,
+  .splash-route-car,
+  .splash-route-heading i,
+  .splash-status-dot,
+  #splash-bar {
+    animation: none !important;
+  }
+
+  .splash-crest-sheen {
+    display: none;
+  }
+
+  .splash-route-car {
+    display: none;
   }
 }

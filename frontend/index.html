@@ -10,21 +10,64 @@
 </head>
 <body class="bg-slate-950 text-white flex flex-col h-screen w-screen overflow-hidden">
 
-  <!-- SPLASH SCREEN -->
-  <div id="splash-screen" class="fixed inset-0 z-50 bg-slate-950 flex flex-col items-center justify-center space-y-4 px-6 text-center transition-opacity duration-700">
-    <div class="w-20 h-20 bg-blue-600 rounded-3xl flex items-center justify-center shadow-2xl shadow-blue-500/50 animate-bounce">
-      <i class="fa-solid fa-car-side text-4xl text-white"></i>
-    </div>
-    <h1 class="text-3xl font-black italic tracking-wider text-transparent bg-clip-text bg-gradient-to-r from-blue-400 to-emerald-400">TURBO MAZE RACER</h1>
-    <p class="text-xs text-slate-400 max-w-xs">Conquer Intricate Mazes. Outrun Ghosts. Rule the Global Leaderboards.</p>
-    
-    <div class="bg-slate-900/80 border border-slate-800 p-3 rounded-xl max-w-sm w-full mt-4">
-      <div class="text-[10px] text-amber-400 font-bold uppercase mb-0.5"><i class="fa-solid fa-lightbulb mr-1"></i> Pro Tip</div>
-      <div id="splash-tip-text" class="text-xs text-slate-300">Upgrade your car from the garage for better performance and higher top speeds!</div>
-    </div>
-
-    <div class="w-48 h-1.5 bg-slate-800 rounded-full overflow-hidden mt-2">
-      <div id="splash-bar" class="w-full h-full bg-blue-500 animate-pulse"></div>
+  <!-- LOADING / BRAND SCREEN -->
+  <div id="splash-screen" class="splash-screen fixed inset-0 z-50 flex flex-col items-center justify-center px-6 text-center transition-opacity duration-700">
+    <div class="splash-content">
+      <div class="splash-crest" aria-hidden="true">
+        <svg viewBox="0 0 120 120" fill="none">
+          <circle cx="60" cy="60" r="52" stroke="url(#crest-ring)" stroke-width="3" stroke-dasharray="27 7 12 7"/>
+          <circle cx="60" cy="60" r="43" stroke="#315d94" stroke-width="1.5" opacity=".8"/>
+          <path d="M25 42h14V27m56 15H81V27M25 78h14v15m56-15H81v15" stroke="#68a9f7" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" opacity=".8"/>
+          <path d="M48 30c0-7 5-11 12-11s12 4 12 11l4 48c.5 7-4 12-11 12H55c-7 0-11.5-5-11-12l4-48Z" fill="url(#car-body)" stroke="#fff1b8" stroke-width="1.5"/>
+          <path d="M51 46c0-5 4-8 9-8s9 3 9 8l-1 18c-.3 4-3 6-8 6s-7.7-2-8-6l-1-18Z" fill="#10213a" stroke="#68a9f7" stroke-width="1.4"/>
+          <path d="M53 45c2-3 4-4 7-4s5 1 7 4l-1 5H54l-1-5Z" fill="#93c5fd" opacity=".4"/>
+          <path d="M42 81h36v6H42z" rx="2" fill="#0c1524" stroke="#ffca28" stroke-width="1.5"/>
+          <path d="M49 24l5-2m17 2-5-2" stroke="white" stroke-width="2.5" stroke-linecap="round"/>
+          <defs>
+            <linearGradient id="crest-ring" x1="15" y1="15" x2="105" y2="105">
+              <stop stop-color="#68a9f7"/><stop offset=".5" stop-color="#ffca28"/><stop offset="1" stop-color="#1e4b85"/>
+            </linearGradient>
+            <linearGradient id="car-body" x1="60" y1="19" x2="60" y2="91">
+              <stop stop-color="#ffe082"/><stop offset=".55" stop-color="#f5b000"/><stop offset="1" stop-color="#b87700"/>
+            </linearGradient>
+          </defs>
+        </svg>
+        <span class="splash-crest-sheen"></span>
+      </div>
+      <div class="splash-brand">
+        <span class="splash-kicker">CIRCUIT NAVIGATION</span>
+        <h1 class="splash-title">TURBO MAZE</h1>
+        <span class="splash-title-rule"></span>
+        <p>Precision driving through every turn.</p>
+      </div>
+      <div class="splash-route-card" aria-hidden="true">
+        <div class="splash-route-heading"><span>Route preview</span><span><i></i> SCANNING</span></div>
+        <svg viewBox="0 0 300 92" fill="none">
+          <rect x=".5" y=".5" width="299" height="91" rx="13" fill="url(#route-bg)" stroke="#315d94" stroke-opacity=".55"/>
+          <path d="M17 23h40v17h27V23h45v25h34V23h48v24h34v22h37" stroke="#31557d" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" opacity=".7"/>
+          <path d="M18 72h42V52h54V30h54v29h53V35h61" stroke="#4b91e8" stroke-opacity=".22" stroke-width="20" stroke-linecap="round" stroke-linejoin="round"/>
+          <path d="M18 72h42V52h54V30h54v29h53V35h61" stroke="#172b47" stroke-width="12" stroke-linecap="round" stroke-linejoin="round"/>
+          <path class="splash-route-line" d="M18 72h42V52h54V30h54v29h53V35h61" stroke="#ffca28" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+          <path d="M15 66v13m4-13v13" stroke="#68a9f7" stroke-width="2" stroke-linecap="round"/>
+          <path d="M275 29V16h14l-4 4 4 4h-14Z" fill="#ffca28"/>
+          <circle class="splash-route-car" r="4.5" fill="#ffe082" stroke="#fff3c4" stroke-width="1">
+            <animateMotion dur="6s" repeatCount="indefinite" rotate="auto" path="M18 72h42V52h54V30h54v29h53V35h61"/>
+          </circle>
+          <defs>
+            <linearGradient id="route-bg" x1="150" y1="0" x2="150" y2="92">
+              <stop stop-color="#10213a"/><stop offset="1" stop-color="#091321"/>
+            </linearGradient>
+          </defs>
+        </svg>
+      </div>
+      <div class="splash-status"><span class="splash-status-dot"></span><span>Preparing the circuit</span></div>
+      <div class="splash-progress-track" role="progressbar" aria-label="Preparing Turbo Maze Racer" aria-valuetext="Loading">
+        <div id="splash-bar"></div>
+      </div>
+      <div class="splash-tip-card">
+        <span><i class="fa-solid fa-flag-checkered"></i> RACING TIP</span>
+        <p id="splash-tip-text">Upgrade your car from the garage for better performance and higher top speeds!</p>
+      </div>
     </div>
   </div>
 
@@ -90,6 +133,8 @@
       </div>
     </div>
   </div>
+
+  <canvas id="menu-maze-background" aria-hidden="true"></canvas>
 
   <!-- MODALS -->
   <div id="modal-auth" class="fixed inset-0 z-50 bg-slate-950/95 backdrop-blur-md hidden flex items-center justify-center p-4">
@@ -435,10 +480,10 @@
         </div>
       </div>
       <div class="flex items-center space-x-4 text-[10px] text-slate-300 pb-2">
-        <span><span class="inline-block w-2.5 h-2.5 bg-emerald-500 rounded-sm mr-1"></span>Start</span>
+        <span><span class="inline-block w-2.5 h-2.5 bg-blue-400 rounded-sm mr-1"></span>Start</span>
         <span><span class="inline-block w-2.5 h-2.5 bg-amber-500 rounded-sm mr-1"></span>Finish</span>
         <span><span class="inline-block w-2.5 h-2.5 bg-sky-400 rounded-sm mr-1"></span>Trail</span>
-        <span><span class="inline-block w-2.5 h-2.5 bg-red-500 rounded-full mr-1"></span>You</span>
+        <span><span class="inline-block w-2.5 h-2.5 bg-sky-400 rounded-full mr-1"></span>You</span>
       </div>
       <div class="flex-1 w-full h-full flex items-center justify-center bg-slate-950 rounded-xl overflow-hidden p-2">
         <canvas id="fullMapCanvas" class="w-full h-full cursor-grab"></canvas>

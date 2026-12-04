@@ -315,11 +315,311 @@ function createWallBrickPattern() {
   return ctx.createPattern(bCanvas, 'repeat');
 }
 
+const MENU_BG_CELL_SIZE = 38;
+const MENU_BG_MODAL_IDS = [
+  'splash-screen',
+  'modal-auth',
+  'modal-menu',
+  'modal-daily-menu',
+  'modal-mp-size',
+  'modal-waiting-room',
+  'modal-profile',
+  'modal-levels',
+  'modal-night-levels',
+  'modal-garage',
+  'modal-settings',
+  'modal-leaderboards',
+  'modal-reward-tiers'
+];
+let menuBgCanvas = null;
+let menuBgContext = null;
+let menuBgMaze = null;
+let menuBgMazeCanvas = null;
+let menuBgPath = [];
+let menuBgProgress = 0;
+let menuBgCamera = { x: 0, y: 0 };
+let menuBgAnimationFrame = null;
+let menuBgLastFrame = 0;
+let menuBgResizeObserver = null;
+let menuBgReducedMotion = false;
+
+function buildMenuBackgroundMaze() {
+  const seed = Math.floor(Math.random() * 900000) + 100000;
+  menuBgMaze = generateDFSComplexMaze(31, 31, seed);
+  menuBgMaze.wallNeighborMasks = buildMazeWallNeighborMasks(menuBgMaze);
+
+  const parent = Array.from({ length: menuBgMaze.rows }, () => Array(menuBgMaze.cols).fill(null));
+  const queue = [[menuBgMaze.start.y, menuBgMaze.start.x]];
+  const directions = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+  parent[menuBgMaze.start.y][menuBgMaze.start.x] = [-1, -1];
+
+  for (let head = 0; head < queue.length; head++) {
+    const [row, col] = queue[head];
+    if (row === menuBgMaze.finish.y && col === menuBgMaze.finish.x) break;
+    for (const [dr, dc] of directions) {
+      const nextRow = row + dr;
+      const nextCol = col + dc;
+      if (
+        nextRow >= 0 && nextRow < menuBgMaze.rows &&
+        nextCol >= 0 && nextCol < menuBgMaze.cols &&
+        menuBgMaze.grid[nextRow][nextCol] === 0 &&
+        parent[nextRow][nextCol] === null
+      ) {
+        parent[nextRow][nextCol] = [row, col];
+        queue.push([nextRow, nextCol]);
+      }
+    }
+  }
+
+  menuBgPath = [];
+  let point = [menuBgMaze.finish.y, menuBgMaze.finish.x];
+  while (point && point[0] !== -1) {
+    menuBgPath.push({ x: point[1] + 0.5, y: point[0] + 0.5 });
+    point = parent[point[0]][point[1]];
+  }
+  menuBgPath.reverse();
+  menuBgProgress = 0;
+  cacheMenuBackgroundMaze();
+}
+
+function cacheMenuBackgroundMaze() {
+  if (!menuBgMaze) return;
+  const cellSize = MENU_BG_CELL_SIZE;
+  if (!menuBgMazeCanvas) menuBgMazeCanvas = document.createElement('canvas');
+  menuBgMazeCanvas.width = menuBgMaze.cols * cellSize;
+  menuBgMazeCanvas.height = menuBgMaze.rows * cellSize;
+  const cacheContext = menuBgMazeCanvas.getContext('2d');
+  cacheContext.fillStyle = MAZE_THEME.outerVoid;
+  cacheContext.fillRect(0, 0, menuBgMazeCanvas.width, menuBgMazeCanvas.height);
+  drawMazeSurface(cacheContext, menuBgMaze, cellSize);
+  drawCheckeredZone(
+    cacheContext,
+    menuBgMaze.start.x * cellSize,
+    menuBgMaze.start.y * cellSize,
+    cellSize,
+    'rgba(104, 169, 247, 0.55)',
+    'rgba(15, 23, 42, 0.85)',
+    MAZE_THEME.startLight,
+    4
+  );
+  drawCheckeredZone(
+    cacheContext,
+    menuBgMaze.finish.x * cellSize,
+    menuBgMaze.finish.y * cellSize,
+    cellSize,
+    'rgba(255, 202, 40, 0.78)',
+    'rgba(15, 23, 42, 0.88)',
+    MAZE_THEME.curbYellow,
+    4
+  );
+}
+
+function resizeMenuBackgroundCanvas() {
+  if (!menuBgCanvas || !menuBgContext) return;
+  const ratio = Math.min(window.devicePixelRatio || 1, 2);
+  menuBgCanvas.width = Math.round(window.innerWidth * ratio);
+  menuBgCanvas.height = Math.round(window.innerHeight * ratio);
+  menuBgCanvas.style.width = `${window.innerWidth}px`;
+  menuBgCanvas.style.height = `${window.innerHeight}px`;
+  menuBgContext.setTransform(ratio, 0, 0, ratio, 0, 0);
+}
+
+function renderMenuBackgroundFrame(timestamp = 0) {
+  if (!menuBgCanvas || !menuBgContext || !menuBgMazeCanvas || !menuBgPath.length) return;
+  const width = window.innerWidth;
+  const height = window.innerHeight;
+  const cellSize = MENU_BG_CELL_SIZE;
+  const mazeWidth = menuBgMaze.cols * cellSize;
+  const mazeHeight = menuBgMaze.rows * cellSize;
+  const viewOffsetX = Math.max(0, (width - mazeWidth) / 2);
+  const viewOffsetY = Math.max(0, (height - mazeHeight) / 2);
+  const elapsed = menuBgLastFrame ? Math.min((timestamp - menuBgLastFrame) / 1000, 0.05) : 0;
+  menuBgLastFrame = timestamp;
+
+  if (!menuBgReducedMotion) {
+    menuBgProgress += elapsed * 3.2;
+    if (menuBgProgress >= menuBgPath.length - 1) {
+      buildMenuBackgroundMaze();
+    }
+  }
+
+  const index = Math.min(Math.floor(menuBgProgress), menuBgPath.length - 2);
+  const fraction = menuBgReducedMotion ? 0 : menuBgProgress - index;
+  const from = menuBgPath[index];
+  const to = menuBgPath[index + 1];
+  const carX = (from.x + (to.x - from.x) * fraction) * cellSize;
+  const carY = (from.y + (to.y - from.y) * fraction) * cellSize;
+  const angle = Math.atan2(to.y - from.y, to.x - from.x) + Math.PI / 2;
+  const targetX = Math.max(0, Math.min(mazeWidth - width, carX - width / 2));
+  const targetY = Math.max(0, Math.min(mazeHeight - height, carY - height / 2));
+  const cameraEase = menuBgReducedMotion ? 1 : 0.055;
+  menuBgCamera.x += (targetX - menuBgCamera.x) * cameraEase;
+  menuBgCamera.y += (targetY - menuBgCamera.y) * cameraEase;
+
+  const context = menuBgContext;
+  context.clearRect(0, 0, width, height);
+  context.fillStyle = MAZE_THEME.outerVoid;
+  context.fillRect(0, 0, width, height);
+
+  const sourceX = Math.max(0, Math.min(mazeWidth - 1, menuBgCamera.x));
+  const sourceY = Math.max(0, Math.min(mazeHeight - 1, menuBgCamera.y));
+  const sourceWidth = Math.min(width, mazeWidth - sourceX);
+  const sourceHeight = Math.min(height, mazeHeight - sourceY);
+  if (sourceWidth > 0 && sourceHeight > 0) {
+    context.drawImage(
+      menuBgMazeCanvas,
+      sourceX, sourceY, sourceWidth, sourceHeight,
+      viewOffsetX, viewOffsetY, sourceWidth, sourceHeight
+    );
+  }
+
+  const visiblePathEnd = Math.min(Math.floor(menuBgProgress), menuBgPath.length - 1);
+  if (visiblePathEnd > 0) {
+    context.save();
+    context.beginPath();
+    context.moveTo(
+      menuBgPath[0].x * cellSize - menuBgCamera.x + viewOffsetX,
+      menuBgPath[0].y * cellSize - menuBgCamera.y + viewOffsetY
+    );
+    for (let i = 1; i <= visiblePathEnd; i++) {
+      context.lineTo(
+        menuBgPath[i].x * cellSize - menuBgCamera.x + viewOffsetX,
+        menuBgPath[i].y * cellSize - menuBgCamera.y + viewOffsetY
+      );
+    }
+    context.lineTo(carX - menuBgCamera.x + viewOffsetX, carY - menuBgCamera.y + viewOffsetY);
+    context.strokeStyle = 'rgba(104, 169, 247, 0.52)';
+    context.lineWidth = 3;
+    context.lineCap = 'round';
+    context.lineJoin = 'round';
+    context.shadowColor = 'rgba(75, 145, 232, 0.65)';
+    context.shadowBlur = 7;
+    context.stroke();
+    context.restore();
+  }
+
+  context.save();
+  context.translate(carX - menuBgCamera.x + viewOffsetX, carY - menuBgCamera.y + viewOffsetY);
+  context.rotate(angle);
+  context.shadowColor = 'rgba(255, 202, 40, 0.8)';
+  context.shadowBlur = 12;
+  context.fillStyle = '#f5b000';
+  context.strokeStyle = '#fff1b8';
+  context.lineWidth = 1.4;
+  context.beginPath();
+  context.roundRect(-7, -13, 14, 26, 4);
+  context.fill();
+  context.stroke();
+  context.shadowBlur = 0;
+  context.fillStyle = '#10213a';
+  context.strokeStyle = '#68a9f7';
+  context.lineWidth = 1;
+  context.beginPath();
+  context.roundRect(-4.5, -6, 9, 10, 3);
+  context.fill();
+  context.stroke();
+  context.fillStyle = '#fff3c4';
+  context.fillRect(-4.5, -10.5, 2.5, 1.5);
+  context.fillRect(2, -10.5, 2.5, 1.5);
+  context.restore();
+
+  const vignette = context.createRadialGradient(
+    width / 2, height / 2, Math.min(width, height) * 0.18,
+    width / 2, height / 2, Math.max(width, height) * 0.72
+  );
+  vignette.addColorStop(0, 'rgba(7, 12, 20, 0)');
+  vignette.addColorStop(1, 'rgba(7, 12, 20, 0.52)');
+  context.fillStyle = vignette;
+  context.fillRect(0, 0, width, height);
+}
+
+function syncMenuBackgroundAnimation() {
+  if (!menuBgCanvas) return;
+  const hasOpenOverlay = MENU_BG_MODAL_IDS.some(id => {
+    const element = document.getElementById(id);
+    return element && !element.classList.contains('hidden');
+  });
+  const shouldShow = !document.hidden && hasOpenOverlay;
+  menuBgCanvas.style.display = shouldShow ? 'block' : 'none';
+
+  if (!shouldShow) {
+    if (menuBgAnimationFrame !== null) cancelAnimationFrame(menuBgAnimationFrame);
+    menuBgAnimationFrame = null;
+    menuBgLastFrame = 0;
+    return;
+  }
+
+  if (menuBgReducedMotion) {
+    if (menuBgAnimationFrame !== null) cancelAnimationFrame(menuBgAnimationFrame);
+    menuBgAnimationFrame = null;
+    renderMenuBackgroundFrame();
+    return;
+  }
+  if (menuBgAnimationFrame === null) {
+    menuBgLastFrame = 0;
+    menuBgAnimationFrame = requestAnimationFrame(function animateMenuBackground(timestamp) {
+      menuBgAnimationFrame = null;
+      renderMenuBackgroundFrame(timestamp);
+      if (!document.hidden && menuBgCanvas.style.display !== 'none') {
+        menuBgAnimationFrame = requestAnimationFrame(animateMenuBackground);
+      }
+    });
+  }
+}
+
+function setupMenuMazeBackground() {
+  menuBgCanvas = document.getElementById('menu-maze-background');
+  if (!menuBgCanvas) return;
+  menuBgContext = menuBgCanvas.getContext('2d');
+  menuBgReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  resizeMenuBackgroundCanvas();
+  buildMenuBackgroundMaze();
+
+  window.addEventListener('resize', () => {
+    resizeMenuBackgroundCanvas();
+    if (menuBgReducedMotion && menuBgCanvas.style.display !== 'none') {
+      renderMenuBackgroundFrame();
+    }
+  });
+  document.addEventListener('visibilitychange', syncMenuBackgroundAnimation);
+  const reducedMotionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
+  const handleReducedMotionChange = event => {
+    menuBgReducedMotion = event.matches;
+    menuBgLastFrame = 0;
+    syncMenuBackgroundAnimation();
+  };
+  if (reducedMotionQuery.addEventListener) {
+    reducedMotionQuery.addEventListener('change', handleReducedMotionChange);
+  } else {
+    reducedMotionQuery.addListener(handleReducedMotionChange);
+  }
+
+  if (!menuBgResizeObserver) {
+    menuBgResizeObserver = new MutationObserver(records => {
+      const changedOverlay = records.some(record =>
+        MENU_BG_MODAL_IDS.includes(record.target.id) ||
+        (record.target.nodeType === Node.ELEMENT_NODE && MENU_BG_MODAL_IDS.includes(record.target.id))
+      );
+      if (changedOverlay || records.some(record => record.type === 'childList')) {
+        syncMenuBackgroundAnimation();
+      }
+    });
+    menuBgResizeObserver.observe(document.body, {
+      subtree: true,
+      childList: true,
+      attributes: true,
+      attributeFilter: ['class']
+    });
+  }
+  syncMenuBackgroundAnimation();
+}
+
 window.addEventListener('load', () => {
   asphaltPattern = createAsphaltPattern();
   wallBrickPattern = createWallBrickPattern();
   resizeCanvas();
   window.addEventListener('resize', resizeCanvas);
+  setupMenuMazeBackground();
   setupControls();
   setupControlDragging();
   setupMinimapTap();
@@ -734,11 +1034,20 @@ function isWallCell(r, c) {
   return currentMaze.grid[r][c] === 1;
 }
 
-function drawBrickWallTile(context, r, c, x, y, size) {
-  context.fillStyle = wallBrickPattern || MAZE_THEME.brickBase;
-  context.fillRect(x, y, size, size);
+function fillScaledSurfaceTile(context, pattern, fallbackColor, x, y, size) {
+  const scale = size / TILE_SIZE;
+  context.save();
+  context.translate(x, y);
+  context.scale(scale, scale);
+  context.fillStyle = pattern || fallbackColor;
+  context.fillRect(0, 0, TILE_SIZE, TILE_SIZE);
+  context.restore();
+}
 
-  const mask = currentMaze.wallNeighborMasks?.[r]?.[c];
+function drawBrickWallTile(context, r, c, x, y, size, maze = currentMaze) {
+  fillScaledSurfaceTile(context, wallBrickPattern, MAZE_THEME.brickBase, x, y, size);
+
+  const mask = maze.wallNeighborMasks?.[r]?.[c];
   if (!mask) return;
   const topW = (mask & 2) !== 0;
   const botW = (mask & 4) !== 0;
@@ -883,7 +1192,7 @@ function drawApexCurb(context, x, y, length, side, phase = 0) {
   const segLen = length / segCount;
   const thickness = Math.max(0.35, Math.min(5, length * 0.075));
   for (let i = 0; i < segCount; i++) {
-    context.fillStyle = (i + phase) % 2 === 0 ? '#1b4d8f' : '#f5b000';
+    context.fillStyle = (i + phase) % 2 === 0 ? MAZE_THEME.curbBlue : MAZE_THEME.curbYellow;
     if (side === 'top') {
       context.fillRect(x + i * segLen, y, segLen + 0.5, thickness);
     } else if (side === 'bottom') {
@@ -896,10 +1205,9 @@ function drawApexCurb(context, x, y, length, side, phase = 0) {
   }
 }
 
-function drawRoadTile(context, r, c, x, y, size) {
-  context.fillStyle = asphaltPattern || MAZE_THEME.roadAsphalt;
-  context.fillRect(x, y, size, size);
-  const mask = currentMaze.wallNeighborMasks?.[r]?.[c];
+function drawRoadTile(context, r, c, x, y, size, maze = currentMaze) {
+  fillScaledSurfaceTile(context, asphaltPattern, MAZE_THEME.roadAsphalt, x, y, size);
+  const mask = maze.wallNeighborMasks?.[r]?.[c];
   if (!mask) return;
 
   const wallTop = (mask & 2) !== 0;
@@ -972,7 +1280,7 @@ function drawRoadTile(context, r, c, x, y, size) {
     context.lineTo(endX, endY);
     context.stroke();
   });
-  context.strokeStyle = 'rgba(255, 202, 40, 0.68)';
+  context.strokeStyle = MAZE_THEME.roadLaneDash;
   context.lineWidth = Math.max(0.6, size * 0.032);
   laneArms.forEach(([endX, endY]) => {
     context.beginPath();
@@ -981,6 +1289,42 @@ function drawRoadTile(context, r, c, x, y, size) {
     context.stroke();
   });
   context.restore();
+}
+
+function drawMazeSurface(context, maze, tileSize, offsetX = 0, offsetY = 0, bounds = null) {
+  if (!maze) return;
+  const minRow = bounds ? bounds.minRow : 0;
+  const maxRow = bounds ? bounds.maxRow : maze.rows - 1;
+  const minCol = bounds ? bounds.minCol : 0;
+  const maxCol = bounds ? bounds.maxCol : maze.cols - 1;
+  const radiusSq = bounds ? bounds.radiusSq : Infinity;
+
+  // Lay road details first so wall edges always sit cleanly above their curbs.
+  for (let pass = 0; pass < 2; pass++) {
+    for (let r = minRow; r <= maxRow; r++) {
+      const y = offsetY + r * tileSize;
+      const centerY = (r + 0.5) * tileSize;
+      const dy = bounds ? centerY - bounds.centerY : 0;
+      const dySq = dy * dy;
+
+      for (let c = minCol; c <= maxCol; c++) {
+        const isWall = maze.grid[r][c] === 1;
+        if (isWall !== (pass === 1)) continue;
+
+        const x = offsetX + c * tileSize;
+        if (bounds) {
+          const dx = (c + 0.5) * tileSize - bounds.centerX;
+          if (dx * dx + dySq > radiusSq) continue;
+        }
+
+        if (isWall) {
+          drawBrickWallTile(context, r, c, x, y, tileSize, maze);
+        } else {
+          drawRoadTile(context, r, c, x, y, tileSize, maze);
+        }
+      }
+    }
+  }
 }
 
 function drawCheckeredZone(context, x, y, size, lightColor, darkColor, borderColor, cells = 6) {
@@ -1054,26 +1398,15 @@ function renderWorld() {
   const minRow = Math.max(0, Math.floor((car.y - cullRadius) / TILE_SIZE));
   const maxRow = Math.min(currentMaze.rows - 1, Math.floor((car.y + cullRadius) / TILE_SIZE));
 
-  for (let r = minRow; r <= maxRow; r++) {
-    const y = r * TILE_SIZE;
-    const centerY = y + TILE_SIZE * 0.5;
-    const dy = centerY - car.y;
-    const dySq = dy * dy;
-
-    for (let c = minCol; c <= maxCol; c++) {
-      const x = c * TILE_SIZE;
-      const centerX = x + TILE_SIZE * 0.5;
-      const dx = centerX - car.x;
-
-      if (dx * dx + dySq > cullRadiusSq) continue;
-
-      if (currentMaze.grid[r][c] === 1) {
-        drawBrickWallTile(ctx, r, c, x, y, TILE_SIZE);
-      } else {
-        drawRoadTile(ctx, r, c, x, y, TILE_SIZE);
-      }
-    }
-  }
+  drawMazeSurface(ctx, currentMaze, TILE_SIZE, 0, 0, {
+    minRow,
+    maxRow,
+    minCol,
+    maxCol,
+    centerX: car.x,
+    centerY: car.y,
+    radiusSq: cullRadiusSq
+  });
 
   // Start & Finish Checkered Zones
   drawCheckeredZone(
@@ -1081,9 +1414,9 @@ function renderWorld() {
     currentMaze.start.x * TILE_SIZE,
     currentMaze.start.y * TILE_SIZE,
     TILE_SIZE,
-    'rgba(59, 130, 246, 0.55)',
+    'rgba(104, 169, 247, 0.55)',
     'rgba(15, 23, 42, 0.85)',
-    '#38bdf8',
+    MAZE_THEME.startLight,
     6
   );
 
@@ -1092,14 +1425,14 @@ function renderWorld() {
     currentMaze.finish.x * TILE_SIZE,
     currentMaze.finish.y * TILE_SIZE,
     TILE_SIZE,
-    'rgba(250, 204, 21, 0.82)',
+    'rgba(255, 202, 40, 0.82)',
     'rgba(15, 23, 42, 0.88)',
-    '#facc15',
+    MAZE_THEME.curbYellow,
     6
   );
 
   if (carTrailPath.length > 1) {
-    ctx.strokeStyle = '#38bdf8'; ctx.lineWidth = 6; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    ctx.strokeStyle = '#68a9f7'; ctx.lineWidth = 6; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
     ctx.beginPath();
     ctx.moveTo(carTrailPath[0].x, carTrailPath[0].y);
     for (let i = 1; i < carTrailPath.length; i++) ctx.lineTo(carTrailPath[i].x, carTrailPath[i].y);
@@ -1184,7 +1517,7 @@ function renderMiniMap() {
   ctx.save();
   ctx.fillStyle = MAZE_THEME.roadAsphalt;
   ctx.fillRect(x, y, mapSize, mapSize);
-  ctx.strokeStyle = '#3b82f6';
+  ctx.strokeStyle = MAZE_THEME.curbAccent;
   ctx.lineWidth = 1.5;
   ctx.strokeRect(x, y, mapSize, mapSize);
 
@@ -1193,18 +1526,31 @@ function renderMiniMap() {
   const scaleX = mapSize / (currentMaze.cols * TILE_SIZE);
   const scaleY = mapSize / (currentMaze.rows * TILE_SIZE);
 
-  // Brick-toned Walls on Minimap
+  // Keep the map's wall and road palette consistent with the main renderer.
   for (let r = 0; r < currentMaze.rows; r++) {
     for (let c = 0; c < currentMaze.cols; c++) {
       if (currentMaze.grid[r][c] === 1) {
-        ctx.fillStyle = (r + c) % 2 === 0 ? MAZE_THEME.brickBase : MAZE_THEME.brickAlt;
-        ctx.fillRect(x + c * cellW, y + r * cellH, Math.max(1, cellW), Math.max(1, cellH));
+        const tx = x + c * cellW;
+        const ty = y + r * cellH;
+        const width = Math.max(1, cellW);
+        const height = Math.max(1, cellH);
+        const mask = currentMaze.wallNeighborMasks?.[r]?.[c] || 0;
+        ctx.fillStyle = MAZE_THEME.brickBase;
+        ctx.fillRect(tx, ty, width, height);
+        ctx.strokeStyle = 'rgba(104, 169, 247, 0.58)';
+        ctx.lineWidth = Math.max(0.35, Math.min(0.8, cellW * 0.12));
+        ctx.beginPath();
+        if ((mask & 2) === 0) { ctx.moveTo(tx, ty); ctx.lineTo(tx + width, ty); }
+        if ((mask & 4) === 0) { ctx.moveTo(tx, ty + height); ctx.lineTo(tx + width, ty + height); }
+        if ((mask & 8) === 0) { ctx.moveTo(tx, ty); ctx.lineTo(tx, ty + height); }
+        if ((mask & 16) === 0) { ctx.moveTo(tx + width, ty); ctx.lineTo(tx + width, ty + height); }
+        ctx.stroke();
       }
     }
   }
 
-  // Start Marker (Bright Blue/Cyan)
-  ctx.fillStyle = '#38bdf8';
+  // Start and finish markers use the circuit's blue and amber accents.
+  ctx.fillStyle = MAZE_THEME.startLight;
   ctx.fillRect(
     x + currentMaze.start.x * cellW - 1,
     y + currentMaze.start.y * cellH - 1,
@@ -1212,8 +1558,7 @@ function renderMiniMap() {
     Math.max(4, cellH + 2)
   );
 
-  // Finish Marker (Bright Gold/Amber)
-  ctx.fillStyle = '#facc15';
+  ctx.fillStyle = MAZE_THEME.curbYellow;
   ctx.fillRect(
     x + currentMaze.finish.x * cellW - 1,
     y + currentMaze.finish.y * cellH - 1,
@@ -1223,7 +1568,7 @@ function renderMiniMap() {
 
   // Player Trail
   if (carTrailPath.length > 1) {
-    ctx.strokeStyle = '#38bdf8';
+    ctx.strokeStyle = MAZE_THEME.curbAccent;
     ctx.lineWidth = 1.8;
     ctx.beginPath();
     ctx.moveTo(x + carTrailPath[0].x * scaleX, y + carTrailPath[0].y * scaleY);
@@ -1236,7 +1581,7 @@ function renderMiniMap() {
   // Opponent Ghosts on Minimap
   for (let sid in multiplayerGhosts) {
     const g = multiplayerGhosts[sid];
-    ctx.fillStyle = g.color || '#facc15';
+    ctx.fillStyle = g.color || MAZE_THEME.curbYellow;
     ctx.beginPath();
     ctx.arc(x + g.x * scaleX, y + g.y * scaleY, 2.5, 0, Math.PI * 2);
     ctx.fill();
@@ -1248,7 +1593,7 @@ function renderMiniMap() {
   ctx.save();
   ctx.translate(carMinimapX, carMinimapY);
   ctx.rotate(car.angle);
-  ctx.fillStyle = '#ef4444';
+  ctx.fillStyle = MAZE_THEME.curbYellow;
   ctx.beginPath();
   ctx.moveTo(0, -5);
   ctx.lineTo(3.5, 3.5);
@@ -1280,21 +1625,10 @@ function renderFullMazeMap() {
 
   fullMapCtx.save();
 
-  // Draw Maze Grid matching brick walls & asphalt roads
-  for (let r = 0; r < currentMaze.rows; r++) {
-    for (let c = 0; c < currentMaze.cols; c++) {
-      const tx = offsetX + c * tileSize;
-      const ty = offsetY + r * tileSize;
-      if (currentMaze.grid[r][c] === 1) {
-        drawBrickWallTile(fullMapCtx, r, c, tx, ty, tileSize);
-      } else {
-        drawRoadTile(fullMapCtx, r, c, tx, ty, tileSize);
-      }
-    }
-  }
+  drawMazeSurface(fullMapCtx, currentMaze, tileSize, offsetX, offsetY);
 
   // Draw Start Tile
-  fullMapCtx.fillStyle = '#38bdf8';
+  fullMapCtx.fillStyle = MAZE_THEME.startLight;
   fullMapCtx.fillRect(
     offsetX + currentMaze.start.x * tileSize,
     offsetY + currentMaze.start.y * tileSize,
@@ -1302,8 +1636,7 @@ function renderFullMazeMap() {
     tileSize
   );
 
-  // Draw Finish Tile (Amber/Gold)
-  fullMapCtx.fillStyle = '#facc15';
+  fullMapCtx.fillStyle = MAZE_THEME.curbYellow;
   fullMapCtx.fillRect(
     offsetX + currentMaze.finish.x * tileSize,
     offsetY + currentMaze.finish.y * tileSize,
@@ -1316,7 +1649,7 @@ function renderFullMazeMap() {
 
   // Draw Car's Driven Trail
   if (carTrailPath.length > 1) {
-    fullMapCtx.strokeStyle = '#38bdf8';
+    fullMapCtx.strokeStyle = MAZE_THEME.curbAccent;
     fullMapCtx.lineWidth = Math.max(2, tileSize * 0.28);
     fullMapCtx.lineCap = 'round';
     fullMapCtx.lineJoin = 'round';
@@ -1347,7 +1680,7 @@ function renderFullMazeMap() {
   fullMapCtx.save();
   fullMapCtx.translate(cx, cy);
   fullMapCtx.rotate(car.angle);
-  fullMapCtx.fillStyle = '#ef4444';
+  fullMapCtx.fillStyle = MAZE_THEME.curbYellow;
   fullMapCtx.strokeStyle = '#ffffff';
   fullMapCtx.lineWidth = 1.5;
   fullMapCtx.beginPath();
