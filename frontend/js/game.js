@@ -4,9 +4,9 @@
  * Core 2D maze racing engine handling deterministic seeded maze generation,
  * 1300-level standard and night-drive campaign progression, multiplayer
  * normal and night-drive dark mazes, fixed-timestep vehicle physics,
- * collision penalties, cohesive world-aligned brick-wall & curb-lined road
- * rendering, viewport-culled canvas rendering, minimap/zoomable full-map views,
- * persisted navigation/control positions, and touch/keyboard input bindings.
+ * collision penalties, brick-wall & curb-lined road rendering, viewport-culled
+ * canvas rendering, minimap/zoomable full-map views, persisted navigation/control
+ * positions, and touch/keyboard input bindings.
  */
 
 function LCG(seed) {
@@ -73,6 +73,28 @@ function generateDFSComplexMaze(cols, rows, seed) {
   };
 }
 
+function buildMazeWallNeighborMasks(maze) {
+  const masks = Array.from({ length: maze.rows }, () => new Uint16Array(maze.cols));
+  const wallAt = (r, c) =>
+    r < 0 || r >= maze.rows || c < 0 || c >= maze.cols || maze.grid[r][c] === 1;
+
+  for (let r = 0; r < maze.rows; r++) {
+    for (let c = 0; c < maze.cols; c++) {
+      masks[r][c] =
+        (wallAt(r, c) ? 1 : 0) |
+        (wallAt(r - 1, c) ? 2 : 0) |
+        (wallAt(r + 1, c) ? 4 : 0) |
+        (wallAt(r, c - 1) ? 8 : 0) |
+        (wallAt(r, c + 1) ? 16 : 0) |
+        (wallAt(r - 1, c - 1) ? 32 : 0) |
+        (wallAt(r - 1, c + 1) ? 64 : 0) |
+        (wallAt(r + 1, c - 1) ? 128 : 0) |
+        (wallAt(r + 1, c + 1) ? 256 : 0);
+    }
+  }
+  return masks;
+}
+
 function getTierGridSizeForLevel(levelNumber) {
   if (levelNumber <= 10) return 25;
   if (levelNumber <= 50) return 50;
@@ -108,7 +130,7 @@ function getOrGenerateMaze(cfg) {
   const cacheKey = `${isNight ? 'night_' : 'std_'}_${cfg.id}_${numericSize}_${numericSeed}`;
   if (!generatedMazesCache[cacheKey]) {
     const gen = generateDFSComplexMaze(numericSize, numericSize, numericSeed);
-    generatedMazesCache[cacheKey] = {
+      const maze = {
       ...cfg,
       size: numericSize,
       seed: numericSeed,
@@ -116,6 +138,8 @@ function getOrGenerateMaze(cfg) {
       ...gen,
       sizeLabel: `${numericSize}x${numericSize}`
     };
+      maze.wallNeighborMasks = buildMazeWallNeighborMasks(maze);
+      generatedMazesCache[cacheKey] = maze;
   }
   return generatedMazesCache[cacheKey];
 }
@@ -181,32 +205,119 @@ const fullMapCanvas = document.getElementById('fullMapCanvas');
 const fullMapCtx = fullMapCanvas.getContext('2d');
 const TILE_SIZE = 70;
 
-// Cohesive track & brick palette inspired by the reference screenshots
+// Visual theme palette modeled after staggered navy-slate brick walls,
+// yellow/blue-slate hazard curbs, and dark asphalt roads with center markings.
 const MAZE_THEME = {
-  outerVoid: '#060911',
-  brickMortar: '#09111e',
-  brickPrimary: '#1d3761',
-  brickSecondary: '#162b4d',
-  brickDeep: '#12233f',
-  brickTopBevel: 'rgba(147, 197, 253, 0.22)',
-  brickBottomShadow: 'rgba(4, 9, 18, 0.55)',
-  roadAsphalt: '#161a22',
-  roadSurfaceTint: '#1b202a',
-  roadWallShadow: 'rgba(4, 8, 16, 0.55)',
-  roadLaneDash: 'rgba(226, 232, 240, 0.22)',
-  curbYellow: '#eab308',
-  curbYellowBright: '#facc15',
-  curbNavy: '#15294b',
-  curbOutline: '#070c16',
-  capPlate: '#334155',
-  capStripe: '#cbd5e1',
+  outerVoid: '#070c14',
+  brickBase: '#1b3358',
+  brickAlt: '#172c4d',
+  brickHighlight: '#93c5fd',
+  brickMortar: '#09111d',
+  roadAsphalt: '#18212d',
+  roadEdgeShadow: '#0d1117',
+  roadLaneDash: 'rgba(255, 202, 40, 0.68)',
+  curbYellow: '#f5b000',
+  curbBlue: '#1b4d8f',
+  curbAccent: '#68a9f7',
   startLight: '#3b82f6',
   startDark: '#0f172a',
   finishLight: '#f59e0b',
   finishDark: '#111827'
 };
 
+let asphaltPattern = null;
+let wallBrickPattern = null;
+
+function createAsphaltPattern() {
+  const pCanvas = document.createElement('canvas');
+  pCanvas.width = 140;
+  pCanvas.height = 140;
+  const pCtx = pCanvas.getContext('2d');
+  pCtx.fillStyle = '#18212d';
+  pCtx.fillRect(0, 0, 140, 140);
+
+  let seed = 4219;
+  const rand = () => {
+    seed = (seed * 1664525 + 1013904223) % 4294967296;
+    return seed / 4294967296;
+  };
+
+  for (let i = 0; i < 1800; i++) {
+    const gx = Math.floor(rand() * 140);
+    const gy = Math.floor(rand() * 140);
+    const roll = rand();
+    pCtx.fillStyle = roll < 0.18
+      ? 'rgba(195, 214, 240, 0.055)'
+      : (roll < 0.64 ? 'rgba(5, 8, 15, 0.28)' : 'rgba(43, 108, 184, 0.045)');
+    pCtx.fillRect(gx, gy, roll < 0.64 ? 1.5 : 1.3, roll < 0.64 ? 1.5 : 1.3);
+  }
+
+  for (let i = 0; i < 8; i++) {
+    const px = rand() * 140;
+    const py = rand() * 140;
+    const rx = 10 + rand() * 16;
+    const ry = 4 + rand() * 7;
+    const patch = pCtx.createRadialGradient(px, py, 1, px, py, rx);
+    patch.addColorStop(0, 'rgba(126, 148, 176, 0.045)');
+    patch.addColorStop(1, 'rgba(126, 148, 176, 0)');
+    pCtx.fillStyle = patch;
+    pCtx.beginPath();
+    pCtx.ellipse(px, py, rx, ry, rand() * Math.PI, 0, Math.PI * 2);
+    pCtx.fill();
+  }
+  return ctx.createPattern(pCanvas, 'repeat');
+}
+
+function createWallBrickPattern() {
+  const bCanvas = document.createElement('canvas');
+  bCanvas.width = 70;
+  bCanvas.height = 70;
+  const bCtx = bCanvas.getContext('2d');
+  bCtx.fillStyle = '#09111d';
+  bCtx.fillRect(0, 0, 70, 70);
+
+  const brickShades = ['#1b3358', '#1f3b64', '#172c4d', '#234270', '#1a3154'];
+  const rows = 5;
+  const brickH = 70 / rows;
+  const brickW = 35;
+  const mortar = 2;
+
+  let seed = 9081;
+  const rand = () => {
+    seed = (seed * 1664525 + 1013904223) % 4294967296;
+    return seed / 4294967296;
+  };
+
+  for (let r = 0; r < rows; r++) {
+    const y = r * brickH;
+    const offset = r % 2 === 1 ? brickW / 2 : 0;
+    for (let c = -1; c <= 2; c++) {
+      const x = c * brickW + offset;
+      const bx = x + mortar / 2;
+      const by = y + mortar / 2;
+      const bw = brickW - mortar;
+      const bh = brickH - mortar;
+      bCtx.fillStyle = brickShades[(r * 3 + c + 4) % brickShades.length];
+      bCtx.fillRect(bx, by, bw, bh);
+      bCtx.fillStyle = 'rgba(147, 197, 253, 0.16)';
+      bCtx.fillRect(bx, by, bw, 1.5);
+      bCtx.fillStyle = 'rgba(147, 197, 253, 0.08)';
+      bCtx.fillRect(bx, by, 1.2, bh);
+      bCtx.fillStyle = 'rgba(4, 8, 15, 0.45)';
+      bCtx.fillRect(bx, by + bh - 1.6, bw, 1.6);
+
+      for (let g = 0; g < 10; g++) {
+        bCtx.fillStyle = rand() > 0.5 ? 'rgba(255, 202, 40, 0.04)' : 'rgba(5, 9, 16, 0.25)';
+        bCtx.fillRect(bx + 2 + rand() * (bw - 4), by + 2 + rand() * (bh - 4), 1.3, 1.3);
+      }
+    }
+  }
+  return ctx.createPattern(bCanvas, 'repeat');
+}
+
 window.addEventListener('load', () => {
+  asphaltPattern = createAsphaltPattern();
+  wallBrickPattern = createWallBrickPattern();
   resizeCanvas();
   window.addEventListener('resize', resizeCanvas);
   setupControls();
@@ -623,254 +734,217 @@ function isWallCell(r, c) {
   return currentMaze.grid[r][c] === 1;
 }
 
-// World-aligned staggered brick masonry inside a wall cell so adjacent wall blocks
-// form seamless horizontal brick courses rather than isolated/misaligned cell patterns.
-function drawWorldAlignedBricksInCell(context, x, y, size) {
-  const brickH = size / 4;     // 4 courses per tile (17.5px at 70px tile)
-  const brickW = size / 2;     // 2 bricks per course width (35px at 70px tile)
-  const mortar = Math.max(2, size * 0.032);
-
-  context.fillStyle = MAZE_THEME.brickMortar;
+function drawBrickWallTile(context, r, c, x, y, size) {
+  context.fillStyle = wallBrickPattern || MAZE_THEME.brickBase;
   context.fillRect(x, y, size, size);
 
-  const firstRowIdx = Math.floor(y / brickH);
-  const lastRowIdx = Math.floor((y + size - 0.001) / brickH);
+  const mask = currentMaze.wallNeighborMasks?.[r]?.[c];
+  if (!mask) return;
+  const topW = (mask & 2) !== 0;
+  const botW = (mask & 4) !== 0;
+  const leftW = (mask & 8) !== 0;
+  const rightW = (mask & 16) !== 0;
+  const trimW = 5;
 
-  for (let rowIdx = firstRowIdx; rowIdx <= lastRowIdx; rowIdx++) {
-    const brickTop = rowIdx * brickH;
-    const rowOffset = (Math.abs(rowIdx) % 2 === 1) ? brickW * 0.5 : 0;
+  context.fillStyle = '#070d17';
+  if (!topW) context.fillRect(x, y, size, 2);
+  if (!botW) context.fillRect(x, y + size - 2, size, 2);
+  if (!leftW) context.fillRect(x, y, 2, size);
+  if (!rightW) context.fillRect(x + size - 2, y, 2, size);
 
-    const firstColIdx = Math.floor((x - rowOffset) / brickW);
-    const lastColIdx = Math.floor((x + size - rowOffset - 0.001) / brickW);
+  context.fillStyle = '#12243f';
+  if (!topW) context.fillRect(x, y + 2, size, trimW);
+  if (!botW) context.fillRect(x, y + size - 2 - trimW, size, trimW);
+  if (!leftW) context.fillRect(x + 2, y, trimW, size);
+  if (!rightW) context.fillRect(x + size - 2 - trimW, y, trimW, size);
 
-    for (let colIdx = firstColIdx; colIdx <= lastColIdx; colIdx++) {
-      const rawLeft = colIdx * brickW + rowOffset;
-      const rawRight = rawLeft + brickW;
-
-      const clipLeft = Math.max(x, rawLeft + mortar * 0.5);
-      const clipRight = Math.min(x + size, rawRight - mortar * 0.5);
-      const clipTop = Math.max(y, brickTop + mortar * 0.5);
-      const clipBottom = Math.min(y + size, brickTop + brickH - mortar * 0.5);
-
-      const w = clipRight - clipLeft;
-      const h = clipBottom - clipTop;
-      if (w <= 0.5 || h <= 0.5) continue;
-
-      const toneSeed = Math.abs(rowIdx * 5 + colIdx * 11) % 5;
-      if (toneSeed === 0) {
-        context.fillStyle = MAZE_THEME.brickPrimary;
-      } else if (toneSeed <= 3) {
-        context.fillStyle = MAZE_THEME.brickSecondary;
-      } else {
-        context.fillStyle = MAZE_THEME.brickDeep;
-      }
-      context.fillRect(clipLeft, clipTop, w, h);
-
-      // Subtle top & bottom bevel lines on each brick
-      const bevelH = Math.max(1.2, h * 0.14);
-      context.fillStyle = MAZE_THEME.brickTopBevel;
-      context.fillRect(clipLeft, clipTop, w, bevelH);
-
-      context.fillStyle = MAZE_THEME.brickBottomShadow;
-      context.fillRect(clipLeft, clipBottom - bevelH, w, bevelH);
-    }
+  context.strokeStyle = '#ffca28';
+  context.lineWidth = 1.5;
+  if (!topW) {
+    const x1 = leftW ? x : x + trimW;
+    const x2 = rightW ? x + size : x + size - trimW;
+    context.beginPath();
+    context.moveTo(x1, y + trimW + 1);
+    context.lineTo(x2, y + trimW + 1);
+    context.stroke();
   }
+  if (!botW) {
+    const x1 = leftW ? x : x + trimW;
+    const x2 = rightW ? x + size : x + size - trimW;
+    context.beginPath();
+    context.moveTo(x1, y + size - trimW - 1);
+    context.lineTo(x2, y + size - trimW - 1);
+    context.stroke();
+  }
+  if (!leftW) {
+    const y1 = topW ? y : y + trimW;
+    const y2 = botW ? y + size : y + size - trimW;
+    context.beginPath();
+    context.moveTo(x + trimW + 1, y1);
+    context.lineTo(x + trimW + 1, y2);
+    context.stroke();
+  }
+  if (!rightW) {
+    const y1 = topW ? y : y + trimW;
+    const y2 = botW ? y + size : y + size - trimW;
+    context.beginPath();
+    context.moveTo(x + size - trimW - 1, y1);
+    context.lineTo(x + size - trimW - 1, y2);
+    context.stroke();
+  }
+
+  const drawCornerCap = (cx, cy) => {
+    context.save();
+    context.fillStyle = '#0d1b30';
+    context.beginPath();
+    context.roundRect(cx - 6, cy - 6, 12, 12, 2.5);
+    context.fill();
+    context.strokeStyle = '#4b91e8';
+    context.lineWidth = 1.4;
+    context.stroke();
+    context.fillStyle = '#ffca28';
+    context.beginPath();
+    context.roundRect(cx - 1.5, cy - 1.5, 3, 3, 0.8);
+    context.fill();
+    context.restore();
+  };
+
+  if (!topW && !leftW) drawCornerCap(x, y);
+  if (!topW && !rightW) drawCornerCap(x + size, y);
+  if (!botW && !leftW) drawCornerCap(x, y + size);
+  if (!botW && !rightW) drawCornerCap(x + size, y + size);
 }
 
-// World-aligned yellow/navy hazard curb along a road edge adjacent to a wall
-function drawWorldAlignedCurbLine(context, axis, fixedCoord, startCoord, endCoord, curbThickness) {
-  const span = endCoord - startCoord;
-  if (span <= 0.5) return;
+function drawCurbStrip(context, x1, y1, x2, y2, thickness, segments = 7) {
+  const dx = x2 - x1;
+  const dy = y2 - y1;
+  const len = Math.hypot(dx, dy);
+  if (len <= 0.5) return;
 
-  const segLen = TILE_SIZE / 7; // 7 crisp blocks per tile width/height (10px at 70px tile)
-  const firstSeg = Math.floor(startCoord / segLen);
-  const lastSeg = Math.floor((endCoord - 0.001) / segLen);
-  const halfT = curbThickness * 0.5;
-
-  for (let s = firstSeg; s <= lastSeg; s++) {
-    const segStart = Math.max(startCoord, s * segLen);
-    const segEnd = Math.min(endCoord, (s + 1) * segLen);
-    const len = segEnd - segStart;
-    if (len <= 0.25) continue;
-
-    const isYellow = Math.abs(s) % 2 === 0;
-    context.fillStyle = isYellow ? MAZE_THEME.curbYellow : MAZE_THEME.curbNavy;
-
-    if (axis === 'h') {
-      context.fillRect(segStart, fixedCoord - halfT, len + 0.3, curbThickness);
-    } else {
-      context.fillRect(fixedCoord - halfT, segStart, curbThickness, len + 0.3);
-    }
-  }
-
-  // Crisp dark border along the curb strip for clean separation
-  context.strokeStyle = MAZE_THEME.curbOutline;
-  context.lineWidth = Math.max(1, curbThickness * 0.15);
-  if (axis === 'h') {
-    context.strokeRect(startCoord, fixedCoord - halfT, span, curbThickness);
-  } else {
-    context.strokeRect(fixedCoord - halfT, startCoord, curbThickness, span);
-  }
-}
-
-function drawCornerOrEndAccent(context, cx, cy, size, dirX, dirY) {
-  const accentLen = size * 0.22;
-  const accentW = Math.max(4, size * 0.075);
+  const angle = Math.atan2(dy, dx);
+  const segLen = len / segments;
 
   context.save();
-  context.translate(cx, cy);
-  const angle = Math.atan2(dirY, dirX);
+  context.translate(x1, y1);
   context.rotate(angle);
 
-  context.fillStyle = MAZE_THEME.capPlate;
-  context.fillRect(-accentLen * 0.5, -accentW * 0.5, accentLen, accentW);
+  for (let i = 0; i < segments; i++) {
+    const sx = i * segLen;
+    context.fillStyle = i % 2 === 0 ? MAZE_THEME.curbYellow : MAZE_THEME.curbBlue;
+    context.fillRect(sx, -thickness / 2, segLen + 0.35, thickness);
+  }
 
-  context.strokeStyle = MAZE_THEME.curbYellowBright;
-  context.lineWidth = Math.max(1.2, size * 0.02);
-  context.strokeRect(-accentLen * 0.5, -accentW * 0.5, accentLen, accentW);
-
-  // Angled metallic stripe mark like the corner guards in the reference screenshots
-  context.strokeStyle = MAZE_THEME.capStripe;
-  context.lineWidth = Math.max(1.4, size * 0.025);
-  context.beginPath();
-  context.moveTo(-accentLen * 0.22, -accentW * 0.65);
-  context.lineTo(accentLen * 0.22, accentW * 0.65);
-  context.stroke();
+  // Crisp outer edge line along curb
+  context.strokeStyle = 'rgba(15, 23, 42, 0.85)';
+  context.lineWidth = Math.max(1, thickness * 0.16);
+  context.strokeRect(0, -thickness / 2, len, thickness);
 
   context.restore();
 }
 
-function drawRoadTile(context, r, c, x, y, size) {
-  // Base asphalt fill
-  context.fillStyle = MAZE_THEME.roadAsphalt;
-  context.fillRect(x, y, size, size);
-
-  const wallTop = isWallCell(r - 1, c);
-  const wallBottom = isWallCell(r + 1, c);
-  const wallLeft = isWallCell(r, c - 1);
-  const wallRight = isWallCell(r, c + 1);
-
-  const curbThickness = Math.max(5, size * 0.105);
-  const curbCenterOffset = curbThickness * 0.55;
-
-  // Soft shadow cast from adjacent wall blocks onto the road edge
-  const shadowDepth = size * 0.14;
-  if (wallTop) {
-    const grad = context.createLinearGradient(0, y, 0, y + shadowDepth);
-    grad.addColorStop(0, MAZE_THEME.roadWallShadow);
-    grad.addColorStop(1, 'rgba(0, 0, 0, 0)');
-    context.fillStyle = grad;
-    context.fillRect(x, y, size, shadowDepth);
-  }
-  if (wallBottom) {
-    const grad = context.createLinearGradient(0, y + size - shadowDepth, 0, y + size);
-    grad.addColorStop(0, 'rgba(0, 0, 0, 0)');
-    grad.addColorStop(1, MAZE_THEME.roadWallShadow);
-    context.fillStyle = grad;
-    context.fillRect(x, y + size - shadowDepth, size, shadowDepth);
-  }
-  if (wallLeft) {
-    const grad = context.createLinearGradient(x, 0, x + shadowDepth, 0);
-    grad.addColorStop(0, MAZE_THEME.roadWallShadow);
-    grad.addColorStop(1, 'rgba(0, 0, 0, 0)');
-    context.fillStyle = grad;
-    context.fillRect(x, y, shadowDepth, size);
-  }
-  if (wallRight) {
-    const grad = context.createLinearGradient(x + size - shadowDepth, 0, x + size, 0);
-    grad.addColorStop(0, 'rgba(0, 0, 0, 0)');
-    grad.addColorStop(1, MAZE_THEME.roadWallShadow);
-    context.fillStyle = grad;
-    context.fillRect(x + size - shadowDepth, y, shadowDepth, size);
-  }
-
-  // Subtle dashed center lane markings along straight road corridors
-  const isVerticalCorridor = wallLeft && wallRight && !wallTop && !wallBottom;
-  const isHorizontalCorridor = wallTop && wallBottom && !wallLeft && !wallRight;
-
-  if (isVerticalCorridor || isHorizontalCorridor) {
-    context.save();
-    context.strokeStyle = MAZE_THEME.roadLaneDash;
-    context.lineWidth = Math.max(1.5, size * 0.024);
-    context.setLineDash([size * 0.14, size * 0.12]);
-    context.beginPath();
-    if (isVerticalCorridor) {
-      context.moveTo(x + size * 0.5, y);
-      context.lineTo(x + size * 0.5, y + size);
-    } else {
-      context.moveTo(x, y + size * 0.5);
-      context.lineTo(x + size, y + size * 0.5);
+function drawApexCurb(context, x, y, length, side) {
+  const segCount = 7;
+  const segLen = length / segCount;
+  const startCol = Math.round(x / TILE_SIZE);
+  const startRow = Math.round(y / TILE_SIZE);
+  const startPhase = (startCol + startRow) & 1;
+  for (let i = 0; i < segCount; i++) {
+    context.fillStyle = (i + startPhase) % 2 === 0 ? '#1b4d8f' : '#f5b000';
+    if (side === 'top') {
+      context.fillRect(x + i * segLen, y, segLen + 0.5, 5);
+    } else if (side === 'bottom') {
+      context.fillRect(x + i * segLen, y - 5, segLen + 0.5, 5);
+    } else if (side === 'left') {
+      context.fillRect(x, y + i * segLen, 5, segLen + 0.5);
+    } else if (side === 'right') {
+      context.fillRect(x - 5, y + i * segLen, 5, segLen + 0.5);
     }
-    context.stroke();
-    context.restore();
   }
+}
 
-  // Draw curbs along road borders touching walls (trimmed cleanly where a perpendicular curb meets)
+function drawRoadTile(context, r, c, x, y, size) {
+  context.fillStyle = asphaltPattern || MAZE_THEME.roadAsphalt;
+  context.fillRect(x, y, size, size);
+  const mask = currentMaze.wallNeighborMasks?.[r]?.[c];
+  if (!mask) return;
+
+  const wallTop = (mask & 2) !== 0;
+  const wallBottom = (mask & 4) !== 0;
+  const wallLeft = (mask & 8) !== 0;
+  const wallRight = (mask & 16) !== 0;
+  const cx = x + size / 2;
+  const cy = y + size / 2;
+
+  if (wallTop) drawApexCurb(context, x, y, size, 'top');
+  if (wallBottom) drawApexCurb(context, x, y + size, size, 'bottom');
+  if (wallLeft) drawApexCurb(context, x, y, size, 'left');
+  if (wallRight) drawApexCurb(context, x + size, y, size, 'right');
+
   if (wallTop) {
-    const leftTrim = wallLeft ? curbThickness : 0;
-    const rightTrim = wallRight ? curbThickness : 0;
-    drawWorldAlignedCurbLine(
-      context,
-      'h',
-      y + curbCenterOffset,
-      x + leftTrim,
-      x + size - rightTrim,
-      curbThickness
-    );
+    const gradient = context.createLinearGradient(x, y, x, y + 12);
+    gradient.addColorStop(0, 'rgba(3, 6, 12, 0.52)');
+    gradient.addColorStop(1, 'rgba(3, 6, 12, 0)');
+    context.fillStyle = gradient;
+    context.fillRect(x, y, size, 12);
   }
-
   if (wallBottom) {
-    const leftTrim = wallLeft ? curbThickness : 0;
-    const rightTrim = wallRight ? curbThickness : 0;
-    drawWorldAlignedCurbLine(
-      context,
-      'h',
-      y + size - curbCenterOffset,
-      x + leftTrim,
-      x + size - rightTrim,
-      curbThickness
-    );
+    const gradient = context.createLinearGradient(x, y + size, x, y + size - 12);
+    gradient.addColorStop(0, 'rgba(3, 6, 12, 0.52)');
+    gradient.addColorStop(1, 'rgba(3, 6, 12, 0)');
+    context.fillStyle = gradient;
+    context.fillRect(x, y + size - 12, size, 12);
   }
-
   if (wallLeft) {
-    const topTrim = wallTop ? curbThickness : 0;
-    const bottomTrim = wallBottom ? curbThickness : 0;
-    drawWorldAlignedCurbLine(
-      context,
-      'v',
-      x + curbCenterOffset,
-      y + topTrim,
-      y + size - bottomTrim,
-      curbThickness
-    );
+    const gradient = context.createLinearGradient(x, y, x + 12, y);
+    gradient.addColorStop(0, 'rgba(3, 6, 12, 0.52)');
+    gradient.addColorStop(1, 'rgba(3, 6, 12, 0)');
+    context.fillStyle = gradient;
+    context.fillRect(x, y, 12, size);
   }
-
   if (wallRight) {
-    const topTrim = wallTop ? curbThickness : 0;
-    const bottomTrim = wallBottom ? curbThickness : 0;
-    drawWorldAlignedCurbLine(
-      context,
-      'v',
-      x + size - curbCenterOffset,
-      y + topTrim,
-      y + size - bottomTrim,
-      curbThickness
-    );
+    const gradient = context.createLinearGradient(x + size, y, x + size - 12, y);
+    gradient.addColorStop(0, 'rgba(3, 6, 12, 0.52)');
+    gradient.addColorStop(1, 'rgba(3, 6, 12, 0)');
+    context.fillStyle = gradient;
+    context.fillRect(x + size - 12, y, 12, size);
   }
 
-  // Corner bumper/guard plates where orthogonal curbs meet
-  if (wallTop && wallLeft) {
-    drawCornerOrEndAccent(context, x + curbCenterOffset, y + curbCenterOffset, size, 1, 1);
-  }
-  if (wallTop && wallRight) {
-    drawCornerOrEndAccent(context, x + size - curbCenterOffset, y + curbCenterOffset, size, -1, 1);
-  }
-  if (wallBottom && wallLeft) {
-    drawCornerOrEndAccent(context, x + curbCenterOffset, y + size - curbCenterOffset, size, 1, -1);
-  }
-  if (wallBottom && wallRight) {
-    drawCornerOrEndAccent(context, x + size - curbCenterOffset, y + size - curbCenterOffset, size, -1, -1);
-  }
+  const laneArms = [];
+  if (!wallTop) laneArms.push([cx, y, 0, -1]);
+  if (!wallBottom) laneArms.push([cx, y + size, 0, 1]);
+  if (!wallLeft) laneArms.push([x, cy, -1, 0]);
+  if (!wallRight) laneArms.push([x + size, cy, 1, 0]);
+
+  context.save();
+  context.lineCap = 'round';
+  context.setLineDash([]);
+  context.strokeStyle = 'rgba(130, 153, 182, 0.045)';
+  context.lineWidth = 24;
+  laneArms.forEach(([endX, endY]) => {
+    context.beginPath();
+    context.moveTo(cx, cy);
+    context.lineTo(endX, endY);
+    context.stroke();
+  });
+
+  context.setLineDash([9, 9]);
+  context.strokeStyle = 'rgba(3, 7, 14, 0.72)';
+  context.lineWidth = 5;
+  laneArms.forEach(([endX, endY]) => {
+    context.beginPath();
+    context.moveTo(cx, cy);
+    context.lineTo(endX, endY);
+    context.stroke();
+  });
+  context.strokeStyle = 'rgba(255, 202, 40, 0.68)';
+  context.lineWidth = 2.2;
+  laneArms.forEach(([endX, endY]) => {
+    context.beginPath();
+    context.moveTo(cx, cy);
+    context.lineTo(endX, endY);
+    context.stroke();
+  });
+  context.restore();
 }
 
 function drawCheckeredZone(context, x, y, size, lightColor, darkColor, borderColor, cells = 6) {
@@ -958,7 +1032,7 @@ function renderWorld() {
       if (dx * dx + dySq > cullRadiusSq) continue;
 
       if (currentMaze.grid[r][c] === 1) {
-        drawWorldAlignedBricksInCell(ctx, x, y, TILE_SIZE);
+        drawBrickWallTile(ctx, r, c, x, y, TILE_SIZE);
       } else {
         drawRoadTile(ctx, r, c, x, y, TILE_SIZE);
       }
@@ -1087,7 +1161,7 @@ function renderMiniMap() {
   for (let r = 0; r < currentMaze.rows; r++) {
     for (let c = 0; c < currentMaze.cols; c++) {
       if (currentMaze.grid[r][c] === 1) {
-        ctx.fillStyle = (r + c) % 2 === 0 ? MAZE_THEME.brickPrimary : MAZE_THEME.brickSecondary;
+        ctx.fillStyle = (r + c) % 2 === 0 ? MAZE_THEME.brickBase : MAZE_THEME.brickAlt;
         ctx.fillRect(x + c * cellW, y + r * cellH, Math.max(1, cellW), Math.max(1, cellH));
       }
     }
@@ -1176,11 +1250,10 @@ function renderFullMazeMap() {
       const tx = offsetX + c * tileSize;
       const ty = offsetY + r * tileSize;
       if (currentMaze.grid[r][c] === 1) {
-        fullMapCtx.fillStyle = (r + c) % 2 === 0 ? MAZE_THEME.brickPrimary : MAZE_THEME.brickSecondary;
+        drawBrickWallTile(fullMapCtx, r, c, tx, ty, tileSize);
       } else {
-        fullMapCtx.fillStyle = MAZE_THEME.roadAsphalt;
+        drawRoadTile(fullMapCtx, r, c, tx, ty, tileSize);
       }
-      fullMapCtx.fillRect(tx, ty, tileSize + 0.5, tileSize + 0.5);
     }
   }
 

@@ -122,3 +122,157 @@ canvas {
   transform: scale(0.92);
   filter: brightness(1.25);
 }
+
+/* Reference-inspired navy / amber pit-lane visual system */
+:root {
+  --race-void: #070c14;
+  --race-panel: #0c1524;
+  --race-elevated: #132238;
+  --race-blue: #4b91e8;
+  --race-blue-mid: #2b6cb8;
+  --race-amber: #f5b000;
+  --race-amber-bright: #ffca28;
+  --race-text: #f1f6fc;
+  --race-muted: #9bb3d1;
+}
+
+html,
+body {
+  height: 100%;
+  height: 100dvh;
+  background:
+    radial-gradient(circle at 15% 20%, rgba(43, 108, 184, 0.12), transparent 32%),
+    radial-gradient(circle at 85% 80%, rgba(245, 176, 0, 0.07), transparent 28%),
+    var(--race-void);
+  color: var(--race-text);
+  -webkit-tap-highlight-color: transparent;
+}
+
+#game-hud {
+  background: rgba(10, 18, 31, 0.95) !important;
+  border-bottom: 1px solid rgba(59, 125, 209, 0.30) !important;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.38);
+  padding-left: calc(1rem + env(safe-area-inset-left, 0));
+  padding-right: calc(1rem + env(safe-area-inset-right, 0));
+  padding-top: calc(0.5rem + env(safe-area-inset-top, 0));
+}
+
+.neon-text {
+  font-style: italic;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  background: linear-gradient(180deg, #ffffff 0%, #ffe082 42%, #ffca28 65%, #d98e00 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  filter: drop-shadow(0 3px 0 #091322) drop-shadow(0 6px 14px rgba(0, 0, 0, 0.85));
+  text-shadow: none;
+}
+
+[id^="modal-"] > div {
+  background:
+    linear-gradient(165deg, rgba(16, 29, 49, 0.98), rgba(8, 15, 26, 0.99)) !important;
+  border: 1px solid rgba(59, 125, 209, 0.34) !important;
+  box-shadow:
+    0 24px 64px rgba(0, 0, 0, 0.84),
+    inset 0 1px 0 rgba(147, 197, 253, 0.12) !important;
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+}
+
+#modal-auth > div,
+#modal-menu > div,
+#modal-daily-menu > div,
+#modal-mp-size > div,
+#modal-waiting-room > div,
+#modal-profile > div,
+#modal-levels > div,
+#modal-night-levels > div,
+#modal-garage > div,
+#modal-settings > div,
+#modal-leaderboards > div,
+#modal-reward-tiers > div,
+#modal-pause > div,
+#modal-victory > div,
+#modal-adjust-prompt > div,
+#modal-full-map > div {
+  border-radius: 1rem !important;
+}
+
+#modal-menu button,
+#modal-daily-menu button,
+#modal-mp-size button,
+#modal-profile button,
+#modal-pause button,
+#modal-victory button,
+#modal-adjust-prompt button {
+  transition: transform 140ms ease, border-color 140ms ease, filter 140ms ease;
+}
+
+#modal-menu button:active,
+#modal-daily-menu button:active,
+#modal-mp-size button:active,
+#modal-profile button:active,
+#modal-pause button:active,
+#modal-victory button:active,
+#modal-adjust-prompt button:active {
+  transform: translateY(1px) scale(0.985);
+}
+
+#levels-container,
+#night-levels-container,
+#garage-stats-container,
+#lb-list-container,
+#waiting-players-list,
+#victory-mp-standings,
+[id^="modal-"] {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(75, 145, 232, 0.55) rgba(8, 15, 26, 0.9);
+}
+
+#levels-container::-webkit-scrollbar,
+#night-levels-container::-webkit-scrollbar,
+#garage-stats-container::-webkit-scrollbar,
+#lb-list-container::-webkit-scrollbar,
+#victory-mp-standings::-webkit-scrollbar {
+  width: 8px;
+}
+
+#levels-container::-webkit-scrollbar-thumb,
+#night-levels-container::-webkit-scrollbar-thumb,
+#garage-stats-container::-webkit-scrollbar-thumb,
+#lb-list-container::-webkit-scrollbar-thumb,
+#victory-mp-standings::-webkit-scrollbar-thumb {
+  background: rgba(75, 145, 232, 0.55);
+  border-radius: 999px;
+}
+
+#steering-wheel {
+  background: radial-gradient(circle at 35% 30%, #182d4d 38%, #0e1a2e 76%, #070d17 100%);
+  border: 7px solid #264573;
+  box-shadow:
+    inset 0 0 15px rgba(0, 0, 0, 0.9),
+    0 0 18px rgba(75, 145, 232, 0.5);
+}
+
+#steering-wheel::before,
+#steering-wheel::after {
+  background: #264573;
+}
+
+.wheel-center {
+  background: #1b4d8f;
+  border: 3px solid #68a9f7;
+  box-shadow: 0 0 10px rgba(104, 169, 247, 0.8);
+}
+
+input[type="range"] {
+  accent-color: var(--race-amber);
+}
+
+input:focus-visible,
+button:focus-visible,
+select:focus-visible {
+  outline: 2px solid var(--race-amber-bright);
+  outline-offset: 2px;
+}
