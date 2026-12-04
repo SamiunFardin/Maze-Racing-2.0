@@ -276,3 +276,346 @@ select:focus-visible {
   outline: 2px solid var(--race-amber-bright);
   outline-offset: 2px;
 }
+
+/* Finish the pit-lane theme across the entry flow, HUD, and game panels. */
+body {
+  background-color: var(--race-void);
+  background-image:
+    radial-gradient(ellipse at 18% 22%, rgba(43, 108, 184, 0.18), transparent 38%),
+    radial-gradient(ellipse at 82% 78%, rgba(245, 176, 0, 0.08), transparent 30%),
+    linear-gradient(rgba(75, 145, 232, 0.035) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(75, 145, 232, 0.035) 1px, transparent 1px);
+  background-size: auto, auto, 42px 42px, 42px 42px;
+}
+
+[id^="modal-"] {
+  background:
+    radial-gradient(ellipse at 50% 12%, rgba(43, 108, 184, 0.13), transparent 54%),
+    rgba(4, 8, 15, 0.88) !important;
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+}
+
+[id^="modal-"] > div {
+  position: relative;
+  overflow: hidden;
+  background:
+    radial-gradient(ellipse at 12% 0%, rgba(59, 125, 209, 0.13), transparent 42%),
+    linear-gradient(155deg, rgba(16, 29, 49, 0.99), rgba(7, 13, 23, 0.99)) !important;
+  border-color: rgba(75, 145, 232, 0.34) !important;
+  border-top-color: rgba(255, 202, 40, 0.62) !important;
+  box-shadow:
+    0 24px 70px rgba(0, 0, 0, 0.76),
+    0 0 28px rgba(43, 108, 184, 0.10),
+    inset 0 1px 0 rgba(219, 234, 254, 0.10) !important;
+}
+
+#modal-auth > div::before,
+#modal-menu > div::before,
+#modal-daily-menu > div::before,
+#modal-mp-size > div::before,
+#modal-waiting-room > div::before,
+#modal-profile > div::before,
+#modal-levels > div::before,
+#modal-night-levels > div::before,
+#modal-garage > div::before,
+#modal-settings > div::before,
+#modal-leaderboards > div::before,
+#modal-reward-tiers > div::before,
+#modal-pause > div::before,
+#modal-victory > div::before,
+#modal-adjust-prompt > div::before,
+#modal-full-map > div::before {
+  position: absolute;
+  top: 0;
+  left: 12%;
+  right: 12%;
+  height: 1px;
+  content: '';
+  pointer-events: none;
+  background: linear-gradient(90deg, transparent, rgba(255, 202, 40, 0.85), rgba(104, 169, 247, 0.72), transparent);
+  box-shadow: 0 0 12px rgba(255, 202, 40, 0.32);
+}
+
+#modal-auth,
+#modal-menu,
+#modal-daily-menu,
+#modal-mp-size,
+#modal-waiting-room,
+#modal-profile,
+#modal-levels,
+#modal-night-levels,
+#modal-garage,
+#modal-settings,
+#modal-leaderboards,
+#modal-reward-tiers,
+#modal-pause,
+#modal-victory,
+#modal-adjust-prompt,
+#modal-full-map {
+  padding-top: max(1rem, env(safe-area-inset-top, 0px));
+  padding-bottom: max(1rem, env(safe-area-inset-bottom, 0px));
+}
+
+#modal-auth .neon-text {
+  background: linear-gradient(180deg, #fff 0%, #ffe082 42%, #ffca28 68%, #d98e00 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  filter: drop-shadow(0 3px 0 #091322) drop-shadow(0 6px 14px rgba(0, 0, 0, 0.85));
+}
+
+#modal-auth input:not([type="color"]),
+#modal-settings input:not([type="range"]):not([type="color"]),
+#modal-leaderboards select {
+  background-color: rgba(9, 17, 29, 0.92) !important;
+  border-color: rgba(75, 145, 232, 0.30) !important;
+  color: var(--race-text) !important;
+  transition: border-color 150ms ease, box-shadow 150ms ease;
+}
+
+#modal-auth input:not([type="color"]):focus,
+#modal-settings input:not([type="range"]):not([type="color"]):focus,
+#modal-leaderboards select:focus {
+  border-color: rgba(255, 202, 40, 0.72) !important;
+  box-shadow: 0 0 0 3px rgba(255, 202, 40, 0.12);
+  outline: none;
+}
+
+#modal-auth #auth-btn-submit {
+  color: #080d16 !important;
+  background: linear-gradient(180deg, #ffca28, #e59a00) !important;
+  border: 1px solid rgba(255, 236, 153, 0.68);
+  box-shadow: 0 7px 20px rgba(0, 0, 0, 0.36), inset 0 1px 0 rgba(255, 255, 255, 0.38);
+  letter-spacing: 0.08em;
+}
+
+#modal-auth #auth-btn-submit:hover {
+  background: linear-gradient(180deg, #ffd54f, #f5a600) !important;
+  filter: brightness(1.04);
+}
+
+#modal-auth #tab-login.bg-blue-600,
+#modal-auth #tab-signup.bg-blue-600 {
+  color: #080d16 !important;
+  background: linear-gradient(180deg, #ffca28, #e59a00) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.34), 0 3px 10px rgba(0, 0, 0, 0.28);
+}
+
+#modal-auth #tab-login,
+#modal-auth #tab-signup {
+  min-height: 2.75rem;
+  transition: color 150ms ease, background 150ms ease, box-shadow 150ms ease;
+}
+
+body .neon-text {
+  background: linear-gradient(180deg, #fff 0%, #ffe082 42%, #ffca28 68%, #d98e00 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  filter: drop-shadow(0 3px 0 #091322) drop-shadow(0 6px 14px rgba(0, 0, 0, 0.85));
+}
+
+#modal-menu > div {
+  max-height: min(94dvh, 52rem);
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(75, 145, 232, 0.55) transparent;
+}
+
+#modal-menu button,
+#modal-daily-menu button,
+#modal-mp-size button,
+#modal-pause button,
+#modal-victory button,
+#modal-adjust-prompt button {
+  min-height: 2.65rem;
+  border: 1px solid rgba(147, 197, 253, 0.13);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.10), 0 5px 14px rgba(0, 0, 0, 0.20);
+  transition: transform 150ms ease, filter 150ms ease, border-color 150ms ease, box-shadow 150ms ease;
+}
+
+#modal-menu button:hover,
+#modal-daily-menu button:hover,
+#modal-mp-size button:hover,
+#modal-pause button:hover,
+#modal-victory button:hover,
+#modal-adjust-prompt button:hover {
+  filter: brightness(1.1);
+  border-color: rgba(255, 202, 40, 0.42);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14), 0 7px 18px rgba(0, 0, 0, 0.32);
+}
+
+#modal-menu button.bg-blue-600 {
+  color: #080d16 !important;
+  background: linear-gradient(180deg, #ffca28, #d98e00) !important;
+  border-color: rgba(255, 236, 153, 0.72) !important;
+}
+
+#modal-menu button.bg-purple-600 {
+  background: linear-gradient(180deg, #392d63, #211b3c) !important;
+  border-color: rgba(173, 146, 255, 0.38) !important;
+}
+
+#modal-menu button.bg-amber-600 {
+  color: #080d16 !important;
+  background: linear-gradient(180deg, #ffd54f, #e59a00) !important;
+  border-color: rgba(255, 236, 153, 0.72) !important;
+}
+
+#modal-menu button.bg-indigo-600 {
+  background: linear-gradient(180deg, #2b6cb8, #17365f) !important;
+  border-color: rgba(104, 169, 247, 0.48) !important;
+}
+
+#modal-menu button.bg-emerald-600 {
+  background: linear-gradient(180deg, #1d3655, #101c30) !important;
+  border-color: rgba(104, 169, 247, 0.30) !important;
+}
+
+#modal-menu .bg-slate-800,
+#modal-profile .bg-slate-800,
+#modal-daily-menu .bg-slate-800,
+#modal-mp-size .bg-slate-800,
+#modal-waiting-room .bg-slate-800,
+#modal-garage .bg-slate-800,
+#modal-settings .bg-slate-800,
+#modal-leaderboards .bg-slate-800,
+#modal-pause .bg-slate-800,
+#modal-victory .bg-slate-800 {
+  background-color: rgba(10, 20, 35, 0.84) !important;
+  border-color: rgba(75, 145, 232, 0.20) !important;
+}
+
+#game-hud {
+  min-height: calc(3.7rem + env(safe-area-inset-top, 0px));
+}
+
+#hud-timer {
+  letter-spacing: 0.025em;
+  text-shadow: 0 0 16px rgba(255, 202, 40, 0.24);
+  font-variant-numeric: tabular-nums;
+}
+
+#hud-level-title {
+  color: #9bb3d1 !important;
+}
+
+#btn-back-menu,
+#btn-open-settings,
+#btn-pause-game,
+#btn-edit-controls-hud,
+#btn-full-map {
+  min-height: 2.4rem;
+  border: 1px solid rgba(104, 169, 247, 0.26);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 4px 12px rgba(0, 0, 0, 0.24);
+}
+
+#btn-pause-game {
+  color: #080d16 !important;
+  background: linear-gradient(180deg, #ffca28, #d98e00) !important;
+  border-color: rgba(255, 236, 153, 0.72) !important;
+}
+
+#btn-edit-controls-hud {
+  color: #d6e4f5 !important;
+  background: linear-gradient(180deg, #172a47, #0b1526) !important;
+}
+
+#btn-full-map {
+  background: linear-gradient(180deg, #2b6cb8, #17365f) !important;
+}
+
+#ctrl-buttons-wrapper,
+#ctrl-pedals-wrapper {
+  margin-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+#btn-steer-left,
+#btn-steer-right {
+  background: linear-gradient(180deg, rgba(23, 42, 71, 0.96), rgba(9, 17, 30, 0.96)) !important;
+  border-color: rgba(104, 169, 247, 0.60) !important;
+  color: #ffca28 !important;
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.12);
+}
+
+#btn-pedal-brake {
+  background: linear-gradient(180deg, #c2414b, #741d2d) !important;
+  border-color: rgba(252, 165, 165, 0.65) !important;
+  box-shadow: 0 8px 22px rgba(88, 18, 30, 0.36), inset 0 1px 0 rgba(255, 255, 255, 0.15);
+}
+
+#btn-pedal-gas {
+  background: linear-gradient(180deg, #ffca28, #bd7900) !important;
+  border-color: rgba(255, 236, 153, 0.75) !important;
+  color: #09111d !important;
+  box-shadow: 0 8px 22px rgba(157, 99, 0, 0.34), inset 0 1px 0 rgba(255, 255, 255, 0.28);
+}
+
+#ctrl-pedals-wrapper > div:first-child > span {
+  color: #ff8291 !important;
+}
+
+#ctrl-pedals-wrapper > div:last-child > span {
+  color: #ffca28 !important;
+}
+
+#btn-steer-left:active,
+#btn-steer-right:active,
+#btn-pedal-brake:active,
+#btn-pedal-gas:active,
+#btn-steer-left.active,
+#btn-steer-right.active,
+#btn-pedal-brake.active,
+#btn-pedal-gas.active {
+  filter: brightness(1.2);
+  transform: scale(0.94);
+}
+
+#edit-layout-banner {
+  max-width: calc(100vw - 1.5rem);
+  background: linear-gradient(180deg, #ffca28, #e59a00) !important;
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.42), 0 0 18px rgba(255, 202, 40, 0.18);
+}
+
+@media (max-width: 520px) {
+  #game-hud {
+    padding-left: calc(0.55rem + env(safe-area-inset-left, 0px));
+    padding-right: calc(0.55rem + env(safe-area-inset-right, 0px));
+  }
+
+  #game-hud > div:first-child {
+    min-width: 0;
+    gap: 0.45rem;
+  }
+
+  #game-hud > div:last-child {
+    gap: 0.35rem;
+  }
+
+  #game-hud button {
+    padding-left: 0.55rem;
+    padding-right: 0.55rem;
+  }
+
+  #btn-steer-left,
+  #btn-steer-right {
+    width: 3.5rem;
+    height: 3.5rem;
+  }
+
+  #ctrl-pedals-wrapper {
+    gap: 0.5rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

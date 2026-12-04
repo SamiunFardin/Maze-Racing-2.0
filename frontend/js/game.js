@@ -744,67 +744,102 @@ function drawBrickWallTile(context, r, c, x, y, size) {
   const botW = (mask & 4) !== 0;
   const leftW = (mask & 8) !== 0;
   const rightW = (mask & 16) !== 0;
-  const trimW = 5;
+  const trimW = Math.min(5, size * 0.075);
+  const edgeDepth = Math.min(10, size * 0.15);
+  const edgeShadow = 'rgba(3, 7, 14, 0.52)';
+
+  if (!topW) {
+    const edge = context.createLinearGradient(x, y, x, y + edgeDepth);
+    edge.addColorStop(0, edgeShadow);
+    edge.addColorStop(1, 'rgba(3, 7, 14, 0)');
+    context.fillStyle = edge;
+    context.fillRect(x, y, size, edgeDepth);
+  }
+  if (!botW) {
+    const edge = context.createLinearGradient(x, y + size, x, y + size - edgeDepth);
+    edge.addColorStop(0, edgeShadow);
+    edge.addColorStop(1, 'rgba(3, 7, 14, 0)');
+    context.fillStyle = edge;
+    context.fillRect(x, y + size - edgeDepth, size, edgeDepth);
+  }
+  if (!leftW) {
+    const edge = context.createLinearGradient(x, y, x + edgeDepth, y);
+    edge.addColorStop(0, edgeShadow);
+    edge.addColorStop(1, 'rgba(3, 7, 14, 0)');
+    context.fillStyle = edge;
+    context.fillRect(x, y, edgeDepth, size);
+  }
+  if (!rightW) {
+    const edge = context.createLinearGradient(x + size, y, x + size - edgeDepth, y);
+    edge.addColorStop(0, edgeShadow);
+    edge.addColorStop(1, 'rgba(3, 7, 14, 0)');
+    context.fillStyle = edge;
+    context.fillRect(x + size - edgeDepth, y, edgeDepth, size);
+  }
 
   context.fillStyle = '#070d17';
-  if (!topW) context.fillRect(x, y, size, 2);
-  if (!botW) context.fillRect(x, y + size - 2, size, 2);
-  if (!leftW) context.fillRect(x, y, 2, size);
-  if (!rightW) context.fillRect(x + size - 2, y, 2, size);
+  const rimWidth = Math.min(2, size * 0.03);
+  if (!topW) context.fillRect(x, y, size, rimWidth);
+  if (!botW) context.fillRect(x, y + size - rimWidth, size, rimWidth);
+  if (!leftW) context.fillRect(x, y, rimWidth, size);
+  if (!rightW) context.fillRect(x + size - rimWidth, y, rimWidth, size);
 
   context.fillStyle = '#12243f';
-  if (!topW) context.fillRect(x, y + 2, size, trimW);
-  if (!botW) context.fillRect(x, y + size - 2 - trimW, size, trimW);
-  if (!leftW) context.fillRect(x + 2, y, trimW, size);
-  if (!rightW) context.fillRect(x + size - 2 - trimW, y, trimW, size);
+  if (!topW) context.fillRect(x, y + rimWidth, size, trimW);
+  if (!botW) context.fillRect(x, y + size - rimWidth - trimW, size, trimW);
+  if (!leftW) context.fillRect(x + rimWidth, y, trimW, size);
+  if (!rightW) context.fillRect(x + size - rimWidth - trimW, y, trimW, size);
 
   context.strokeStyle = '#ffca28';
-  context.lineWidth = 1.5;
+  context.lineWidth = Math.max(0.65, Math.min(1.5, size * 0.022));
   if (!topW) {
     const x1 = leftW ? x : x + trimW;
     const x2 = rightW ? x + size : x + size - trimW;
     context.beginPath();
-    context.moveTo(x1, y + trimW + 1);
-    context.lineTo(x2, y + trimW + 1);
+    context.moveTo(x1, y + rimWidth + trimW);
+    context.lineTo(x2, y + rimWidth + trimW);
     context.stroke();
   }
   if (!botW) {
     const x1 = leftW ? x : x + trimW;
     const x2 = rightW ? x + size : x + size - trimW;
     context.beginPath();
-    context.moveTo(x1, y + size - trimW - 1);
-    context.lineTo(x2, y + size - trimW - 1);
+    context.moveTo(x1, y + size - rimWidth - trimW);
+    context.lineTo(x2, y + size - rimWidth - trimW);
     context.stroke();
   }
   if (!leftW) {
     const y1 = topW ? y : y + trimW;
     const y2 = botW ? y + size : y + size - trimW;
     context.beginPath();
-    context.moveTo(x + trimW + 1, y1);
-    context.lineTo(x + trimW + 1, y2);
+    context.moveTo(x + rimWidth + trimW, y1);
+    context.lineTo(x + rimWidth + trimW, y2);
     context.stroke();
   }
   if (!rightW) {
     const y1 = topW ? y : y + trimW;
     const y2 = botW ? y + size : y + size - trimW;
     context.beginPath();
-    context.moveTo(x + size - trimW - 1, y1);
-    context.lineTo(x + size - trimW - 1, y2);
+    context.moveTo(x + size - rimWidth - trimW, y1);
+    context.lineTo(x + size - rimWidth - trimW, y2);
     context.stroke();
   }
 
+  const capSize = Math.min(12, size * 0.18);
+  if (capSize >= 3) {
   const drawCornerCap = (cx, cy) => {
     context.save();
     context.fillStyle = '#0d1b30';
     context.beginPath();
-    context.roundRect(cx - 6, cy - 6, 12, 12, 2.5);
+    context.roundRect(cx - capSize / 2, cy - capSize / 2, capSize, capSize, capSize * 0.2);
     context.fill();
     context.strokeStyle = '#4b91e8';
-    context.lineWidth = 1.4;
+    context.lineWidth = Math.max(0.6, Math.min(1.4, size * 0.02));
     context.stroke();
     context.fillStyle = '#ffca28';
     context.beginPath();
-    context.roundRect(cx - 1.5, cy - 1.5, 3, 3, 0.8);
+    const core = capSize * 0.25;
+    context.roundRect(cx - core / 2, cy - core / 2, core, core, core * 0.2);
     context.fill();
     context.restore();
   };
@@ -813,6 +848,7 @@ function drawBrickWallTile(context, r, c, x, y, size) {
   if (!topW && !rightW) drawCornerCap(x + size, y);
   if (!botW && !leftW) drawCornerCap(x, y + size);
   if (!botW && !rightW) drawCornerCap(x + size, y + size);
+  }
 }
 
 function drawCurbStrip(context, x1, y1, x2, y2, thickness, segments = 7) {
@@ -842,22 +878,20 @@ function drawCurbStrip(context, x1, y1, x2, y2, thickness, segments = 7) {
   context.restore();
 }
 
-function drawApexCurb(context, x, y, length, side) {
-  const segCount = 7;
+function drawApexCurb(context, x, y, length, side, phase = 0) {
+  const segCount = Math.max(3, Math.round(length / 10));
   const segLen = length / segCount;
-  const startCol = Math.round(x / TILE_SIZE);
-  const startRow = Math.round(y / TILE_SIZE);
-  const startPhase = (startCol + startRow) & 1;
+  const thickness = Math.max(0.35, Math.min(5, length * 0.075));
   for (let i = 0; i < segCount; i++) {
-    context.fillStyle = (i + startPhase) % 2 === 0 ? '#1b4d8f' : '#f5b000';
+    context.fillStyle = (i + phase) % 2 === 0 ? '#1b4d8f' : '#f5b000';
     if (side === 'top') {
-      context.fillRect(x + i * segLen, y, segLen + 0.5, 5);
+      context.fillRect(x + i * segLen, y, segLen + 0.5, thickness);
     } else if (side === 'bottom') {
-      context.fillRect(x + i * segLen, y - 5, segLen + 0.5, 5);
+      context.fillRect(x + i * segLen, y - thickness, segLen + 0.5, thickness);
     } else if (side === 'left') {
-      context.fillRect(x, y + i * segLen, 5, segLen + 0.5);
+      context.fillRect(x, y + i * segLen, thickness, segLen + 0.5);
     } else if (side === 'right') {
-      context.fillRect(x - 5, y + i * segLen, 5, segLen + 0.5);
+      context.fillRect(x - thickness, y + i * segLen, thickness, segLen + 0.5);
     }
   }
 }
@@ -874,40 +908,42 @@ function drawRoadTile(context, r, c, x, y, size) {
   const wallRight = (mask & 16) !== 0;
   const cx = x + size / 2;
   const cy = y + size / 2;
-
-  if (wallTop) drawApexCurb(context, x, y, size, 'top');
-  if (wallBottom) drawApexCurb(context, x, y + size, size, 'bottom');
-  if (wallLeft) drawApexCurb(context, x, y, size, 'left');
-  if (wallRight) drawApexCurb(context, x + size, y, size, 'right');
+  const shadowDepth = Math.min(12, size * 0.17);
 
   if (wallTop) {
-    const gradient = context.createLinearGradient(x, y, x, y + 12);
+    const gradient = context.createLinearGradient(x, y, x, y + shadowDepth);
     gradient.addColorStop(0, 'rgba(3, 6, 12, 0.52)');
     gradient.addColorStop(1, 'rgba(3, 6, 12, 0)');
     context.fillStyle = gradient;
-    context.fillRect(x, y, size, 12);
+    context.fillRect(x, y, size, shadowDepth);
   }
   if (wallBottom) {
-    const gradient = context.createLinearGradient(x, y + size, x, y + size - 12);
+    const gradient = context.createLinearGradient(x, y + size, x, y + size - shadowDepth);
     gradient.addColorStop(0, 'rgba(3, 6, 12, 0.52)');
     gradient.addColorStop(1, 'rgba(3, 6, 12, 0)');
     context.fillStyle = gradient;
-    context.fillRect(x, y + size - 12, size, 12);
+    context.fillRect(x, y + size - shadowDepth, size, shadowDepth);
   }
   if (wallLeft) {
-    const gradient = context.createLinearGradient(x, y, x + 12, y);
+    const gradient = context.createLinearGradient(x, y, x + shadowDepth, y);
     gradient.addColorStop(0, 'rgba(3, 6, 12, 0.52)');
     gradient.addColorStop(1, 'rgba(3, 6, 12, 0)');
     context.fillStyle = gradient;
-    context.fillRect(x, y, 12, size);
+    context.fillRect(x, y, shadowDepth, size);
   }
   if (wallRight) {
-    const gradient = context.createLinearGradient(x + size, y, x + size - 12, y);
+    const gradient = context.createLinearGradient(x + size, y, x + size - shadowDepth, y);
     gradient.addColorStop(0, 'rgba(3, 6, 12, 0.52)');
     gradient.addColorStop(1, 'rgba(3, 6, 12, 0)');
     context.fillStyle = gradient;
-    context.fillRect(x + size - 12, y, 12, size);
+    context.fillRect(x + size - shadowDepth, y, shadowDepth, size);
   }
+
+  const curbPhase = (r + c) & 1;
+  if (wallTop) drawApexCurb(context, x, y, size, 'top', curbPhase);
+  if (wallBottom) drawApexCurb(context, x, y + size, size, 'bottom', curbPhase);
+  if (wallLeft) drawApexCurb(context, x, y, size, 'left', curbPhase);
+  if (wallRight) drawApexCurb(context, x + size, y, size, 'right', curbPhase);
 
   const laneArms = [];
   if (!wallTop) laneArms.push([cx, y, 0, -1]);
@@ -919,7 +955,7 @@ function drawRoadTile(context, r, c, x, y, size) {
   context.lineCap = 'round';
   context.setLineDash([]);
   context.strokeStyle = 'rgba(130, 153, 182, 0.045)';
-  context.lineWidth = 24;
+  context.lineWidth = Math.max(1, size * 0.34);
   laneArms.forEach(([endX, endY]) => {
     context.beginPath();
     context.moveTo(cx, cy);
@@ -927,9 +963,9 @@ function drawRoadTile(context, r, c, x, y, size) {
     context.stroke();
   });
 
-  context.setLineDash([9, 9]);
+  context.setLineDash([size * 0.13, size * 0.13]);
   context.strokeStyle = 'rgba(3, 7, 14, 0.72)';
-  context.lineWidth = 5;
+  context.lineWidth = Math.max(1, size * 0.07);
   laneArms.forEach(([endX, endY]) => {
     context.beginPath();
     context.moveTo(cx, cy);
@@ -937,7 +973,7 @@ function drawRoadTile(context, r, c, x, y, size) {
     context.stroke();
   });
   context.strokeStyle = 'rgba(255, 202, 40, 0.68)';
-  context.lineWidth = 2.2;
+  context.lineWidth = Math.max(0.6, size * 0.032);
   laneArms.forEach(([endX, endY]) => {
     context.beginPath();
     context.moveTo(cx, cy);
