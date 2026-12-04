@@ -22,6 +22,9 @@ let pendingJoinPayload = null;
 let mpSelectedNightDrive = false;
 
 const CONTROL_POS_STORAGE_KEY = 'tm_nav_control_pos_v1';
+const CAR_APPEARANCE_STORAGE_KEY = 'tm_car_appearance';
+const CAR_BODY_STYLES = ['gt', 'rally', 'prototype'];
+const CAR_LIVERIES = ['dual-stripe', 'rally-number', 'clean'];
 
 // Fault-tolerant storage wrapper: tries localStorage first, falls back safely if restricted
 const _memoryStorageFallback = new Map();
@@ -89,6 +92,26 @@ function safeStorageRemove(key) {
   const winState = _readWindowState();
   delete winState[key];
   _writeWindowState(winState);
+}
+
+function loadCarAppearance() {
+  const serialized = safeStorageGet(CAR_APPEARANCE_STORAGE_KEY);
+  if (!serialized) return;
+  try {
+    const saved = JSON.parse(serialized);
+    if (saved && CAR_BODY_STYLES.includes(saved.bodyStyle)) {
+      carAppearance.bodyStyle = saved.bodyStyle;
+    }
+    if (saved && CAR_LIVERIES.includes(saved.livery)) {
+      carAppearance.livery = saved.livery;
+    }
+  } catch (error) {
+    console.warn('Saved car appearance could not be read.', error);
+  }
+}
+
+function saveCarAppearance() {
+  safeStorageSet(CAR_APPEARANCE_STORAGE_KEY, JSON.stringify(carAppearance));
 }
 
 function saveControlPositionToLocalStorage(pos) {
@@ -352,6 +375,7 @@ socket.on('error_message', (data) => alert(data.detail));
 window.addEventListener('load', () => {
   setupAudioSettingsControls();
   applyControlPosition();
+  loadCarAppearance();
 
   window.addEventListener('resize', () => {
     applyControlPosition();
@@ -440,10 +464,11 @@ function submitAuth(isAuto = false) {
       completedLevels = response.body.user_data.completed_levels || [];
       completedNightLevels = response.body.user_data.completed_night_levels || [];
       userStats = response.body.user_data.stats || {};
-      car.color = response.body.user_data.color;
+      if (/^#[\da-f]{6}$/i.test(response.body.user_data.color)) {
+        car.color = response.body.user_data.color;
+      }
 
-      const colorPicker = document.getElementById('settings-color-picker');
-      if (colorPicker && car.color) colorPicker.value = car.color;
+      syncGarageCustomizer();
 
       const localPos = loadControlPositionFromLocalStorage();
       if (localPos) {
@@ -518,7 +543,66 @@ const STAT_NOTES = {
 
 function renderGarageUI() {
   const container = document.getElementById('garage-stats-container');
-  container.innerHTML = Object.keys(userStats).map(stat => {
+  const paintColor = getCarPaintColor();
+  const customizer = `
+    <section class="garage-showcase">
+      <div class="garage-showcase-heading">
+        <div>
+          <div class="garage-eyebrow">PERSONALIZE YOUR RIDE</div>
+          <h3>Car appearance</h3>
+        </div>
+        <span class="garage-cosmetic-badge">COSMETIC</span>
+      </div>
+      <div class="garage-preview-stage">
+        <div class="garage-preview-grid" aria-hidden="true"></div>
+        <div class="garage-track-markings" aria-hidden="true"></div>
+        <canvas id="garage-car-preview" width="300" height="150" aria-label="Preview of your car"></canvas>
+        <span class="garage-preview-caption">LIVE VEHICLE PREVIEW</span>
+      </div>
+      <div class="garage-custom-section">
+        <div class="garage-section-heading">
+          <span>Paint</span>
+          <span id="garage-paint-value" class="garage-value">${paintColor.toUpperCase()}</span>
+        </div>
+        <div class="garage-paint-row">
+          <div class="garage-paint-swatches" role="group" aria-label="Paint colors">
+            <button type="button" class="garage-paint-swatch" data-car-paint="#3b82f6" style="--swatch-color:#3b82f6" aria-label="Electric blue paint" onclick="updateCarColor('#3b82f6')"></button>
+            <button type="button" class="garage-paint-swatch" data-car-paint="#ffb703" style="--swatch-color:#ffb703" aria-label="Amber paint" onclick="updateCarColor('#ffb703')"></button>
+            <button type="button" class="garage-paint-swatch" data-car-paint="#e34b5f" style="--swatch-color:#e34b5f" aria-label="Racing red paint" onclick="updateCarColor('#e34b5f')"></button>
+            <button type="button" class="garage-paint-swatch" data-car-paint="#35c7a2" style="--swatch-color:#35c7a2" aria-label="Aqua paint" onclick="updateCarColor('#35c7a2')"></button>
+            <button type="button" class="garage-paint-swatch" data-car-paint="#e6edf7" style="--swatch-color:#e6edf7" aria-label="Pearl paint" onclick="updateCarColor('#e6edf7')"></button>
+          </div>
+          <label class="garage-custom-paint" for="garage-color-picker" title="Choose a custom paint color">
+            <i class="fa-solid fa-eye-dropper" aria-hidden="true"></i>
+            <input id="garage-color-picker" type="color" value="${paintColor}" aria-label="Choose custom car paint" onchange="updateCarColor(this.value)">
+          </label>
+        </div>
+      </div>
+      <div class="garage-custom-section">
+        <div class="garage-section-heading"><span>Body style</span><span class="garage-value">3 DESIGNS</span></div>
+        <div class="garage-choice-grid" role="group" aria-label="Car body style">
+          <button type="button" class="garage-choice" data-car-body="gt" aria-pressed="false" onclick="setCarBodyStyle('gt')">
+            <i class="fa-solid fa-car-side" aria-hidden="true"></i><span>GT</span><small>Balanced</small>
+          </button>
+          <button type="button" class="garage-choice" data-car-body="rally" aria-pressed="false" onclick="setCarBodyStyle('rally')">
+            <i class="fa-solid fa-flag-checkered" aria-hidden="true"></i><span>Rally</span><small>Wide stance</small>
+          </button>
+          <button type="button" class="garage-choice" data-car-body="prototype" aria-pressed="false" onclick="setCarBodyStyle('prototype')">
+            <i class="fa-solid fa-gauge-high" aria-hidden="true"></i><span>Proto</span><small>Aero nose</small>
+          </button>
+        </div>
+      </div>
+      <div class="garage-custom-section">
+        <div class="garage-section-heading"><span>Livery</span><span class="garage-value">3 FINISHES</span></div>
+        <div class="garage-livery-options" role="group" aria-label="Car livery">
+          <button type="button" class="garage-livery-choice" data-car-livery="dual-stripe" aria-pressed="false" onclick="setCarLivery('dual-stripe')"><span class="livery-sample livery-dual"></span>Dual stripe</button>
+          <button type="button" class="garage-livery-choice" data-car-livery="rally-number" aria-pressed="false" onclick="setCarLivery('rally-number')"><span class="livery-sample livery-rally"></span>Rally 27</button>
+          <button type="button" class="garage-livery-choice" data-car-livery="clean" aria-pressed="false" onclick="setCarLivery('clean')"><span class="livery-sample livery-clean"></span>Clean</button>
+        </div>
+      </div>
+    </section>
+  `;
+  container.innerHTML = customizer + Object.keys(userStats).map(stat => {
     const s = userStats[stat];
     const note = STAT_NOTES[stat] || "";
     return `
@@ -543,6 +627,76 @@ function renderGarageUI() {
       </div>
     `;
   }).join('');
+  syncGarageCustomizer();
+  renderGarageCarPreview();
+}
+
+function getCarPaintColor() {
+  return /^#[\da-f]{6}$/i.test(car.color) ? car.color : '#3b82f6';
+}
+
+function syncGarageCustomizer() {
+  const picker = document.getElementById('garage-color-picker');
+  const paintColor = getCarPaintColor();
+  if (picker) picker.value = paintColor;
+  const paintValue = document.getElementById('garage-paint-value');
+  if (paintValue) paintValue.innerText = paintColor.toUpperCase();
+  document.querySelectorAll('[data-car-paint]').forEach(button => {
+    button.setAttribute('aria-pressed', button.dataset.carPaint.toLowerCase() === paintColor.toLowerCase());
+  });
+  document.querySelectorAll('[data-car-body]').forEach(button => {
+    button.setAttribute('aria-pressed', button.dataset.carBody === carAppearance.bodyStyle);
+  });
+  document.querySelectorAll('[data-car-livery]').forEach(button => {
+    button.setAttribute('aria-pressed', button.dataset.carLivery === carAppearance.livery);
+  });
+}
+
+function renderGarageCarPreview() {
+  const preview = document.getElementById('garage-car-preview');
+  if (!preview) return;
+  const context = preview.getContext('2d');
+  const ratio = Math.min(window.devicePixelRatio || 1, 2);
+  const width = preview.clientWidth || 300;
+  const height = preview.clientHeight || 150;
+  preview.width = Math.round(width * ratio);
+  preview.height = Math.round(height * ratio);
+  context.setTransform(ratio, 0, 0, ratio, 0, 0);
+  context.clearRect(0, 0, width, height);
+  context.fillStyle = '#091321';
+  context.fillRect(0, 0, width, height);
+  context.save();
+  context.setLineDash([12, 12]);
+  context.lineWidth = 2;
+  context.strokeStyle = 'rgba(104, 169, 247, 0.18)';
+  context.beginPath();
+  context.moveTo(width * 0.12, height * 0.5);
+  context.lineTo(width * 0.88, height * 0.5);
+  context.stroke();
+  context.restore();
+  context.save();
+  context.translate(width / 2, height / 2);
+  drawRaceCar(context, Math.min(60, width * 0.22), Math.min(100, height * 0.68), getCarPaintColor(), {
+    bodyStyle: carAppearance.bodyStyle,
+    livery: carAppearance.livery
+  });
+  context.restore();
+}
+
+function setCarBodyStyle(style) {
+  if (!CAR_BODY_STYLES.includes(style)) return;
+  carAppearance.bodyStyle = style;
+  saveCarAppearance();
+  syncGarageCustomizer();
+  renderGarageCarPreview();
+}
+
+function setCarLivery(livery) {
+  if (!CAR_LIVERIES.includes(livery)) return;
+  carAppearance.livery = livery;
+  saveCarAppearance();
+  syncGarageCustomizer();
+  renderGarageCarPreview();
 }
 
 function upgradeStatCap(stat_name) {
@@ -767,6 +921,9 @@ function handleCampaignVictory(level_id, time_ms, is_daily = false, is_night_dri
 function openModal(id) {
   const el = document.getElementById(id);
   if (el) el.classList.remove('hidden');
+  if (typeof window.refreshMenuMazeBackground === 'function') {
+    window.refreshMenuMazeBackground();
+  }
 }
 
 function closeModal(id) {
@@ -798,7 +955,7 @@ function openNightDriveLevelsModal() {
 }
 
 function openGarageModal() {
-  hideAllModals(['modal-pause']);
+  hideAllModals();
   audioEngine.stopEngineSound();
   openModal('modal-garage');
   renderGarageUI();
@@ -967,12 +1124,27 @@ function renderLevelSelector(levelsArray, containerId, isNight = false) {
 }
 
 function updateCarColor(color) {
+  if (!/^#[\da-f]{6}$/i.test(color)) {
+    alert('Choose a valid paint color.');
+    return;
+  }
   car.color = color;
+  syncGarageCustomizer();
+  renderGarageCarPreview();
+  if (!currentUser) return;
   fetch(`${backendUrl}/api/settings/color`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ username: currentUser, color })
-  });
+  })
+    .then(res => res.json().then(data => ({ ok: res.ok, data })))
+    .then(({ ok, data }) => {
+      if (!ok) throw new Error(data.detail || 'Unable to save the car paint color.');
+    })
+    .catch(error => {
+      console.error('Unable to save the car paint color.', error);
+      alert(error.message || 'Unable to save the car paint color.');
+    });
 }
 
 function forfeitAndExitMultiplayer() {

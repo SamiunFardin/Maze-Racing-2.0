@@ -989,3 +989,288 @@ body .neon-text {
     display: none;
   }
 }
+
+.garage-showcase {
+  display: grid;
+  gap: 0.75rem;
+  padding: 0.8rem;
+  border: 1px solid rgba(75, 145, 232, 0.28);
+  border-radius: 1rem;
+  background:
+    radial-gradient(ellipse at 82% 0%, rgba(245, 176, 0, 0.08), transparent 38%),
+    linear-gradient(150deg, rgba(16, 31, 51, 0.96), rgba(7, 13, 23, 0.98));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05), 0 8px 22px rgba(0, 0, 0, 0.24);
+}
+
+.garage-showcase-heading,
+.garage-section-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.garage-eyebrow {
+  color: #68a9f7;
+  font-size: 0.55rem;
+  font-weight: 850;
+  letter-spacing: 0.14em;
+}
+
+.garage-showcase-heading h3 {
+  margin: 0.12rem 0 0;
+  color: #f1f6fc;
+  font-size: 0.9rem;
+  font-weight: 850;
+}
+
+.garage-cosmetic-badge,
+.garage-value {
+  color: #9bb3d1;
+  font-size: 0.55rem;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+}
+
+.garage-cosmetic-badge {
+  padding: 0.28rem 0.45rem;
+  border: 1px solid rgba(104, 169, 247, 0.26);
+  border-radius: 999px;
+  background: rgba(25, 50, 82, 0.45);
+  color: #b7d5f8;
+}
+
+.garage-preview-stage {
+  position: relative;
+  height: 8.5rem;
+  overflow: hidden;
+  border: 1px solid rgba(75, 145, 232, 0.22);
+  border-radius: 0.8rem;
+  background:
+    radial-gradient(ellipse at 50% 50%, rgba(43, 108, 184, 0.16), transparent 58%),
+    #091321;
+}
+
+.garage-preview-grid {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background-image:
+    linear-gradient(rgba(104, 169, 247, 0.045) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(104, 169, 247, 0.045) 1px, transparent 1px);
+  background-size: 24px 24px;
+  mask-image: radial-gradient(ellipse at center, #000 12%, transparent 85%);
+}
+
+.garage-track-markings {
+  position: absolute;
+  top: 50%;
+  left: 18%;
+  width: 64%;
+  border-top: 1px dashed rgba(104, 169, 247, 0.3);
+  box-shadow: 0 -7px 0 -0.5px rgba(255, 202, 40, 0.12), 0 7px 0 -0.5px rgba(255, 202, 40, 0.12);
+}
+
+#garage-car-preview {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  height: 100%;
+}
+
+.garage-preview-caption {
+  position: absolute;
+  right: 0.55rem;
+  bottom: 0.4rem;
+  z-index: 2;
+  color: #7893b3;
+  font-size: 0.48rem;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  pointer-events: none;
+}
+
+.garage-custom-section {
+  display: grid;
+  gap: 0.45rem;
+}
+
+.garage-section-heading {
+  color: #d6e4f5;
+  font-size: 0.68rem;
+  font-weight: 800;
+}
+
+.garage-section-heading .garage-value {
+  color: #7893b3;
+  font-size: 0.5rem;
+}
+
+.garage-paint-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.7rem;
+}
+
+.garage-paint-swatches {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  min-width: 0;
+}
+
+.garage-paint-swatch {
+  width: 1.55rem;
+  height: 1.55rem;
+  flex: 0 0 auto;
+  padding: 0;
+  border: 2px solid rgba(241, 246, 252, 0.3);
+  border-radius: 50%;
+  background: var(--swatch-color);
+  box-shadow: inset 0 1px 2px rgba(255, 255, 255, 0.25), 0 2px 6px rgba(0, 0, 0, 0.3);
+  cursor: pointer;
+  transition: transform 140ms ease, box-shadow 140ms ease, border-color 140ms ease;
+}
+
+.garage-paint-swatch:hover {
+  transform: translateY(-2px);
+}
+
+.garage-paint-swatch[aria-pressed="true"] {
+  border-color: #fff1bd;
+  box-shadow: 0 0 0 2px #ffca28, 0 0 14px rgba(255, 202, 40, 0.3);
+}
+
+.garage-custom-paint {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.35rem 0.5rem;
+  border: 1px solid rgba(104, 169, 247, 0.25);
+  border-radius: 0.55rem;
+  background: rgba(10, 20, 35, 0.8);
+  color: #9bb3d1;
+  font-size: 0.62rem;
+  cursor: pointer;
+}
+
+.garage-custom-paint input[type="color"] {
+  width: 1.35rem;
+  height: 1.35rem;
+  padding: 0;
+  border: 0;
+  border-radius: 0.35rem;
+  background: transparent;
+  cursor: pointer;
+}
+
+.garage-choice-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.4rem;
+}
+
+.garage-choice,
+.garage-livery-choice {
+  min-width: 0;
+  border: 1px solid rgba(75, 145, 232, 0.2);
+  border-radius: 0.65rem;
+  background: rgba(10, 20, 35, 0.76);
+  color: #b7c9df;
+  cursor: pointer;
+  transition: border-color 140ms ease, background 140ms ease, transform 140ms ease;
+}
+
+.garage-choice {
+  display: grid;
+  justify-items: center;
+  gap: 0.12rem;
+  padding: 0.5rem 0.2rem;
+}
+
+.garage-choice > i {
+  color: #68a9f7;
+  font-size: 0.82rem;
+}
+
+.garage-choice > span {
+  color: #e5eef9;
+  font-size: 0.68rem;
+  font-weight: 850;
+}
+
+.garage-choice small {
+  color: #8199b6;
+  font-size: 0.5rem;
+}
+
+.garage-livery-options {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.4rem;
+}
+
+.garage-livery-choice {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  padding: 0.45rem 0.25rem;
+  font-size: 0.55rem;
+  font-weight: 750;
+}
+
+.garage-choice:hover,
+.garage-livery-choice:hover {
+  transform: translateY(-1px);
+  border-color: rgba(104, 169, 247, 0.5);
+}
+
+.garage-choice[aria-pressed="true"],
+.garage-livery-choice[aria-pressed="true"] {
+  border-color: rgba(255, 202, 40, 0.78);
+  background: linear-gradient(155deg, rgba(38, 58, 83, 0.95), rgba(17, 29, 46, 0.96));
+  box-shadow: inset 0 0 0 1px rgba(255, 202, 40, 0.1), 0 0 12px rgba(255, 202, 40, 0.08);
+}
+
+.garage-choice[aria-pressed="true"] > i {
+  color: #ffca28;
+}
+
+.livery-sample {
+  display: inline-block;
+  width: 1.15rem;
+  height: 0.45rem;
+  flex: 0 0 auto;
+  border: 1px solid rgba(241, 246, 252, 0.3);
+  border-radius: 3px;
+  background: #3b82f6;
+}
+
+.livery-dual {
+  background: linear-gradient(90deg, #3b82f6 36%, #ffca28 36% 44%, #3b82f6 44% 56%, #ffca28 56% 64%, #3b82f6 64%);
+}
+
+.livery-rally {
+  background: linear-gradient(90deg, #3b82f6 43%, #ffca28 43% 57%, #3b82f6 57%);
+}
+
+.livery-clean {
+  background: linear-gradient(90deg, #3b82f6, #68a9f7);
+}
+
+@media (max-width: 380px) {
+  .garage-showcase {
+    padding: 0.65rem;
+  }
+
+  .garage-paint-swatches {
+    gap: 0.38rem;
+  }
+
+  .garage-paint-swatch {
+    width: 1.35rem;
+    height: 1.35rem;
+  }
+}

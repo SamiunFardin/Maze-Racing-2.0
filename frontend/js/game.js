@@ -162,6 +162,11 @@ const car = {
   isColliding: false
 };
 
+const carAppearance = {
+  bodyStyle: 'gt',
+  livery: 'dual-stripe'
+};
+
 let multiplayerGhosts = {};
 let carTrailPath = [];
 const inputs = { gas: false, brake: false, steerLeft: false, steerRight: false };
@@ -501,26 +506,10 @@ function renderMenuBackgroundFrame(timestamp = 0) {
   context.save();
   context.translate(carX - menuBgCamera.x + viewOffsetX, carY - menuBgCamera.y + viewOffsetY);
   context.rotate(angle);
-  context.shadowColor = 'rgba(255, 202, 40, 0.8)';
-  context.shadowBlur = 12;
-  context.fillStyle = '#f5b000';
-  context.strokeStyle = '#fff1b8';
-  context.lineWidth = 1.4;
-  context.beginPath();
-  context.roundRect(-7, -13, 14, 26, 4);
-  context.fill();
-  context.stroke();
-  context.shadowBlur = 0;
-  context.fillStyle = '#10213a';
-  context.strokeStyle = '#68a9f7';
-  context.lineWidth = 1;
-  context.beginPath();
-  context.roundRect(-4.5, -6, 9, 10, 3);
-  context.fill();
-  context.stroke();
-  context.fillStyle = '#fff3c4';
-  context.fillRect(-4.5, -10.5, 2.5, 1.5);
-  context.fillRect(2, -10.5, 2.5, 1.5);
+  drawRaceCar(context, 14, 26, car.color, {
+    bodyStyle: carAppearance.bodyStyle,
+    livery: carAppearance.livery
+  });
   context.restore();
 
   const vignette = context.createRadialGradient(
@@ -557,6 +546,7 @@ function syncMenuBackgroundAnimation() {
   }
   if (menuBgAnimationFrame === null) {
     menuBgLastFrame = 0;
+    renderMenuBackgroundFrame();
     menuBgAnimationFrame = requestAnimationFrame(function animateMenuBackground(timestamp) {
       menuBgAnimationFrame = null;
       renderMenuBackgroundFrame(timestamp);
@@ -577,11 +567,13 @@ function setupMenuMazeBackground() {
 
   window.addEventListener('resize', () => {
     resizeMenuBackgroundCanvas();
-    if (menuBgReducedMotion && menuBgCanvas.style.display !== 'none') {
+    if (menuBgCanvas.style.display !== 'none') {
       renderMenuBackgroundFrame();
     }
   });
   document.addEventListener('visibilitychange', syncMenuBackgroundAnimation);
+  window.addEventListener('pageshow', syncMenuBackgroundAnimation);
+  window.addEventListener('focus', syncMenuBackgroundAnimation);
   const reducedMotionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
   const handleReducedMotionChange = event => {
     menuBgReducedMotion = event.matches;
@@ -611,6 +603,7 @@ function setupMenuMazeBackground() {
       attributeFilter: ['class']
     });
   }
+  window.refreshMenuMazeBackground = syncMenuBackgroundAnimation;
   syncMenuBackgroundAnimation();
 }
 
@@ -1203,6 +1196,24 @@ function drawApexCurb(context, x, y, length, side, phase = 0) {
       context.fillRect(x - thickness, y + i * segLen, thickness, segLen + 0.5);
     }
   }
+
+  context.strokeStyle = 'rgba(5, 9, 16, 0.9)';
+  context.lineWidth = Math.max(0.4, Math.min(1.1, length * 0.014));
+  context.beginPath();
+  if (side === 'top') {
+    context.moveTo(x, y + 0.5);
+    context.lineTo(x + length, y + 0.5);
+  } else if (side === 'bottom') {
+    context.moveTo(x, y - 0.5);
+    context.lineTo(x + length, y - 0.5);
+  } else if (side === 'left') {
+    context.moveTo(x + 0.5, y);
+    context.lineTo(x + 0.5, y + length);
+  } else if (side === 'right') {
+    context.moveTo(x - 0.5, y);
+    context.lineTo(x - 0.5, y + length);
+  }
+  context.stroke();
 }
 
 function drawRoadTile(context, r, c, x, y, size, maze = currentMaze) {
@@ -1246,12 +1257,6 @@ function drawRoadTile(context, r, c, x, y, size, maze = currentMaze) {
     context.fillStyle = gradient;
     context.fillRect(x + size - shadowDepth, y, shadowDepth, size);
   }
-
-  const curbPhase = (r + c) & 1;
-  if (wallTop) drawApexCurb(context, x, y, size, 'top', curbPhase);
-  if (wallBottom) drawApexCurb(context, x, y + size, size, 'bottom', curbPhase);
-  if (wallLeft) drawApexCurb(context, x, y, size, 'left', curbPhase);
-  if (wallRight) drawApexCurb(context, x + size, y, size, 'right', curbPhase);
 
   const laneArms = [];
   if (!wallTop) laneArms.push([cx, y, 0, -1]);
@@ -1323,6 +1328,26 @@ function drawMazeSurface(context, maze, tileSize, offsetX = 0, offsetY = 0, boun
           drawRoadTile(context, r, c, x, y, tileSize, maze);
         }
       }
+
+      // Draw each road-to-wall boundary once, after both surface layers are complete.
+      for (let r = minRow; r <= maxRow; r++) {
+        for (let c = minCol; c <= maxCol; c++) {
+          if (maze.grid[r][c] !== 0) continue;
+          if (bounds) {
+            const dx = (c + 0.5) * tileSize - bounds.centerX;
+            const dy = (r + 0.5) * tileSize - bounds.centerY;
+            if (dx * dx + dy * dy > radiusSq) continue;
+          }
+          const mask = maze.wallNeighborMasks?.[r]?.[c] || 0;
+          const x = offsetX + c * tileSize;
+          const y = offsetY + r * tileSize;
+          const phase = (r + c) & 1;
+          if ((mask & 2) !== 0) drawApexCurb(context, x, y, tileSize, 'top', phase);
+          if ((mask & 4) !== 0) drawApexCurb(context, x, y + tileSize, tileSize, 'bottom', phase);
+          if ((mask & 8) !== 0) drawApexCurb(context, x, y, tileSize, 'left', phase);
+          if ((mask & 16) !== 0) drawApexCurb(context, x + tileSize, y, tileSize, 'right', phase);
+        }
+      }
     }
   }
 }
@@ -1340,14 +1365,140 @@ function drawCheckeredZone(context, x, y, size, lightColor, darkColor, borderCol
   context.strokeRect(x + 1, y + 1, size - 2, size - 2);
 }
 
-function drawVehicleShape(context, width, height, radius, fillStyle, strokeStyle, lineWidth) {
-  context.fillStyle = fillStyle;
-  context.beginPath();
-  context.roundRect(-width / 2, -height / 2, width, height, radius);
+function drawRaceCar(context, width, height, color, options = {}) {
+  const bodyStyle = options.bodyStyle || 'gt';
+  const livery = options.livery || 'dual-stripe';
+  const colliding = Boolean(options.isColliding);
+  const scale = Math.min(width / 28, height / 48);
+  const fender = bodyStyle === 'rally' ? 0.48 : 0.44;
+  const nose = bodyStyle === 'prototype' ? 0.18 : bodyStyle === 'rally' ? 0.32 : 0.25;
+  const rear = bodyStyle === 'rally' ? 0.42 : 0.34;
+
+  const traceBody = () => {
+    context.beginPath();
+    context.moveTo(-width * nose / 2, -height * 0.49);
+    context.bezierCurveTo(-width * 0.34, -height * 0.48, -width * fender, -height * 0.39, -width * fender, -height * 0.21);
+    context.lineTo(-width * 0.49, height * 0.2);
+    context.quadraticCurveTo(-width * 0.51, height * 0.39, -width * rear, height * 0.44);
+    context.lineTo(-width * 0.26, height * 0.49);
+    context.lineTo(width * 0.26, height * 0.49);
+    context.lineTo(width * rear, height * 0.44);
+    context.quadraticCurveTo(width * 0.51, height * 0.39, width * 0.49, height * 0.2);
+    context.lineTo(width * fender, -height * 0.21);
+    context.bezierCurveTo(width * fender, -height * 0.39, width * 0.34, -height * 0.48, width * nose / 2, -height * 0.49);
+    context.closePath();
+  };
+
+  context.save();
+  context.shadowColor = colliding ? 'rgba(255, 74, 91, 0.78)' : 'rgba(0, 0, 0, 0.62)';
+  context.shadowBlur = (colliding ? 12 : 5) * scale;
+  context.shadowOffsetY = 2;
+
+  const wheelW = width * 0.2;
+  const wheelH = height * 0.17;
+  context.fillStyle = '#070b11';
+  context.strokeStyle = '#6e7c8f';
+  context.lineWidth = Math.max(0.35, 0.8 * scale);
+  for (const side of [-1, 1]) {
+    for (const y of [-height * 0.25, height * 0.23]) {
+      context.beginPath();
+      context.roundRect(side * width * 0.39 - wheelW / 2, y - wheelH / 2, wheelW, wheelH, wheelW * 0.28);
+      context.fill();
+      context.stroke();
+    }
+  }
+
+  context.shadowOffsetY = 0;
+  const paint = context.createLinearGradient(-width / 2, 0, width / 2, 0);
+  paint.addColorStop(0, 'rgba(5, 12, 21, 0.62)');
+  paint.addColorStop(0.27, color || '#3b82f6');
+  paint.addColorStop(0.52, 'rgba(255, 255, 255, 0.3)');
+  paint.addColorStop(0.77, color || '#3b82f6');
+  paint.addColorStop(1, 'rgba(5, 12, 21, 0.5)');
+  context.fillStyle = paint;
+  context.strokeStyle = colliding ? '#ff7885' : '#d8eaff';
+  context.lineWidth = colliding ? Math.max(0.7, 2 * scale) : Math.max(0.45, 1.25 * scale);
+  traceBody();
   context.fill();
-  context.strokeStyle = strokeStyle;
-  context.lineWidth = lineWidth;
   context.stroke();
+
+  context.save();
+  traceBody();
+  context.clip();
+  if (livery === 'dual-stripe') {
+    context.fillStyle = '#ffca28';
+    context.fillRect(-width * 0.12, -height * 0.4, width * 0.075, height * 0.8);
+    context.fillRect(width * 0.045, -height * 0.4, width * 0.075, height * 0.8);
+  } else if (livery === 'rally-number') {
+    context.fillStyle = 'rgba(255, 202, 40, 0.92)';
+    context.fillRect(-width * 0.055, -height * 0.42, width * 0.11, height * 0.82);
+    context.fillStyle = '#f1f6fc';
+    context.beginPath();
+    context.ellipse(0, height * 0.2, width * 0.19, height * 0.105, 0, 0, Math.PI * 2);
+    context.fill();
+    context.fillStyle = '#10213a';
+    context.font = `900 ${Math.max(4, height * 0.105)}px system-ui, sans-serif`;
+    context.textAlign = 'center';
+    context.textBaseline = 'middle';
+    context.fillText('27', 0, height * 0.2);
+  }
+  context.restore();
+
+  const glass = context.createLinearGradient(0, -height * 0.33, 0, height * 0.3);
+  glass.addColorStop(0, '#9edcff');
+  glass.addColorStop(0.18, '#274b6a');
+  glass.addColorStop(1, '#091827');
+  context.fillStyle = glass;
+  context.strokeStyle = 'rgba(194, 226, 255, 0.72)';
+  context.lineWidth = Math.max(0.35, 0.8 * scale);
+  context.beginPath();
+  context.moveTo(-width * 0.23, -height * 0.29);
+  context.quadraticCurveTo(0, -height * 0.36, width * 0.23, -height * 0.29);
+  context.lineTo(width * 0.18, -height * 0.075);
+  context.quadraticCurveTo(0, -height * 0.04, -width * 0.18, -height * 0.075);
+  context.closePath();
+  context.fill();
+  context.stroke();
+
+  context.fillStyle = 'rgba(12, 25, 40, 0.88)';
+  context.beginPath();
+  context.moveTo(-width * 0.18, height * 0.03);
+  context.lineTo(width * 0.18, height * 0.03);
+  context.lineTo(width * 0.22, height * 0.23);
+  context.quadraticCurveTo(0, height * 0.29, -width * 0.22, height * 0.23);
+  context.closePath();
+  context.fill();
+  context.strokeStyle = 'rgba(104, 169, 247, 0.6)';
+  context.stroke();
+
+  context.fillStyle = colliding ? '#ff5265' : '#fff1bd';
+  context.shadowColor = context.fillStyle;
+  context.shadowBlur = 4 * scale;
+  context.fillRect(-width * 0.3, -height * 0.42, width * 0.16, height * 0.035);
+  context.fillRect(width * 0.14, -height * 0.42, width * 0.16, height * 0.035);
+  context.shadowBlur = 0;
+  context.fillStyle = '#ff5364';
+  context.fillRect(-width * 0.31, height * 0.34, width * 0.13, height * 0.035);
+  context.fillRect(width * 0.18, height * 0.34, width * 0.13, height * 0.035);
+
+  if (bodyStyle !== 'prototype') {
+    context.fillStyle = '#101a28';
+    context.strokeStyle = '#ffca28';
+    context.lineWidth = Math.max(0.35, 0.8 * scale);
+    context.beginPath();
+    context.roundRect(-width * 0.4, height * 0.39, width * 0.8, height * 0.045, 1.4);
+    context.fill();
+    context.stroke();
+  }
+  if (bodyStyle === 'rally') {
+    context.fillStyle = '#e9f2ff';
+    for (let i = -1; i <= 1; i++) {
+      context.beginPath();
+      context.arc(i * width * 0.14, -height * 0.445, Math.max(0.6, scale * 1.1), 0, Math.PI * 2);
+      context.fill();
+    }
+  }
+  context.restore();
 }
 
 function drawNameTag(context, label, x, y, bgColor = 'rgba(15, 23, 42, 0.85)', textColor = '#f8fafc') {
@@ -1446,7 +1597,10 @@ function renderWorld() {
     ctx.translate(g.x, g.y);
     ctx.rotate(g.angle);
     ctx.globalAlpha = 0.6;
-    drawVehicleShape(ctx, car.width, car.height, 7, g.color || '#94a3b8', '#e2e8f0', 2);
+    drawRaceCar(ctx, car.width, car.height, g.color || '#94a3b8', {
+      bodyStyle: carAppearance.bodyStyle,
+      livery: carAppearance.livery
+    });
     ctx.restore();
 
     if (isMultiplayerMatch() && g.username) {
@@ -1463,25 +1617,11 @@ function renderWorld() {
   // Render Player's Car at center
   ctx.save();
   ctx.translate(screenCenterX, screenCenterY);
-  ctx.fillStyle = 'rgba(0,0,0,0.5)';
-  ctx.fillRect(-car.width / 2 + 4, -car.height / 2 + 4, car.width, car.height);
-
-  drawVehicleShape(
-    ctx,
-    car.width,
-    car.height,
-    8,
-    car.isColliding ? '#dc2626' : car.color,
-    car.isColliding ? '#f87171' : '#38bdf8',
-    3
-  );
-
-  ctx.fillStyle = '#0f172a';
-  ctx.fillRect(-car.width / 2 + 4, -car.height / 2 + 10, car.width - 8, 16);
-
-  ctx.fillStyle = car.isColliding ? '#ef4444' : '#fef08a';
-  ctx.fillRect(-car.width / 2 + 3, -car.height / 2 + 2, 6, 4);
-  ctx.fillRect(car.width / 2 - 9, -car.height / 2 + 2, 6, 4);
+  drawRaceCar(ctx, car.width, car.height, car.color, {
+    bodyStyle: carAppearance.bodyStyle,
+    livery: carAppearance.livery,
+    isColliding: car.isColliding
+  });
 
   // Render local player's username above car in Multiplayer mode
   if (isMultiplayerMatch() && typeof currentUser === 'string' && currentUser) {
