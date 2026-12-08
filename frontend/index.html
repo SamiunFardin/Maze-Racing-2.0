@@ -1,4 +1,3 @@
-<!-- index.html (MODIFIED — added car customization controls in garage & refined countdown display) -->
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -16,13 +15,18 @@
     <div class="splash-content">
       <div class="splash-crest" aria-hidden="true">
         <svg viewBox="0 0 120 120" fill="none">
-          <circle cx="60" cy="60" r="52" stroke="url(#crest-ring)" stroke-width="3" stroke-dasharray="27 7 12 7"/>
-          <circle cx="60" cy="60" r="43" stroke="#315d94" stroke-width="1.5" opacity=".8"/>
-          <path d="M25 42h14V27m56 15H81V27M25 78h14v15m56-15H81v15" stroke="#68a9f7" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" opacity=".8"/>
+          <path d="M60 7 103 23v33c0 26-16 46-43 57C33 102 17 82 17 56V23L60 7Z" fill="#0c1524" stroke="url(#crest-ring)" stroke-width="3"/>
+          <path d="M60 16 94 29v27c0 21-12 37-34 47-22-10-34-26-34-47V29l34-13Z" stroke="#315d94" stroke-width="1.5" opacity=".8"/>
+          <path d="M28 38h12V27h11m41 11H80V27H69M28 79h12v11h11m41-11H80v11H69" stroke="#68a9f7" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" opacity=".72"/>
+          <rect x="37" y="35" width="7" height="16" rx="2" fill="#090e17" stroke="#68a9f7" stroke-width="1.2"/>
+          <rect x="76" y="35" width="7" height="16" rx="2" fill="#090e17" stroke="#68a9f7" stroke-width="1.2"/>
+          <rect x="37" y="69" width="7" height="16" rx="2" fill="#090e17" stroke="#68a9f7" stroke-width="1.2"/>
+          <rect x="76" y="69" width="7" height="16" rx="2" fill="#090e17" stroke="#68a9f7" stroke-width="1.2"/>
           <path d="M48 30c0-7 5-11 12-11s12 4 12 11l4 48c.5 7-4 12-11 12H55c-7 0-11.5-5-11-12l4-48Z" fill="url(#car-body)" stroke="#fff1b8" stroke-width="1.5"/>
+          <path d="M57 21v64m6-64v64" stroke="#10213a" stroke-width="2.6" opacity=".9"/>
           <path d="M51 46c0-5 4-8 9-8s9 3 9 8l-1 18c-.3 4-3 6-8 6s-7.7-2-8-6l-1-18Z" fill="#10213a" stroke="#68a9f7" stroke-width="1.4"/>
           <path d="M53 45c2-3 4-4 7-4s5 1 7 4l-1 5H54l-1-5Z" fill="#93c5fd" opacity=".4"/>
-          <path d="M42 81h36v6H42z" rx="2" fill="#0c1524" stroke="#ffca28" stroke-width="1.5"/>
+          <path d="M41 83h38v5H41z" fill="#0c1524" stroke="#ffca28" stroke-width="1.5"/>
           <path d="M49 24l5-2m17 2-5-2" stroke="white" stroke-width="2.5" stroke-linecap="round"/>
           <defs>
             <linearGradient id="crest-ring" x1="15" y1="15" x2="105" y2="105">
@@ -211,7 +215,7 @@
           <i class="fa-solid fa-users"></i><span>Multiplayer Queue (1 Coin Entry)</span>
         </button>
         <button onclick="openGarageModal()" class="w-full py-3 bg-emerald-600 hover:bg-emerald-500 text-white font-bold rounded-xl shadow-lg flex items-center justify-center space-x-2 text-sm">
-          <i class="fa-solid fa-wrench text-yellow-300"></i><span>7-Stat Tuning Garage</span>
+          <i class="fa-solid fa-warehouse text-yellow-300"></i><span>Garage</span>
         </button>
         <div class="grid grid-cols-2 gap-2">
           <button onclick="openLeaderboardsModal()" class="py-2.5 bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold rounded-xl border border-slate-700 text-xs"><i class="fa-solid fa-trophy text-amber-400 mr-1"></i> Leaderboard</button>
@@ -340,49 +344,9 @@
   <div id="modal-garage" class="fixed inset-0 z-50 bg-slate-950/90 backdrop-blur-lg hidden flex items-center justify-center p-4">
     <div class="max-w-md w-full bg-slate-900 border border-slate-700 rounded-2xl shadow-2xl p-5 space-y-4 max-h-[90vh] flex flex-col">
       <div class="flex justify-between items-center border-b border-slate-800 pb-2">
-        <h2 class="text-lg font-bold text-white flex items-center gap-2"><i class="fa-solid fa-wrench text-emerald-400"></i> Tuning & Modification Garage</h2>
+        <h2 class="text-lg font-bold text-white flex items-center gap-2"><i class="fa-solid fa-warehouse text-blue-400"></i> Garage</h2>
         <button class="btn-close-modal text-slate-400 hover:text-white p-1" data-close-modal="modal-garage"><i class="fa-solid fa-xmark text-lg"></i></button>
       </div>
-
-      <div class="bg-slate-800/90 p-3 rounded-xl border border-slate-700 space-y-2.5 shrink-0">
-        <div class="text-[10px] font-bold uppercase tracking-wider text-amber-400">Car Body & Aero Modifications</div>
-        <div class="grid grid-cols-2 gap-2">
-          <div>
-            <label class="block text-[10px] text-slate-400 font-bold mb-1">Rear Spoiler</label>
-            <select id="mod-spoiler-select" onchange="updateCarModification('spoiler', this.value)" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-white font-bold">
-              <option value="none">Clean Deck</option>
-              <option value="gt">GT Lip</option>
-              <option value="wing">Aero Wing</option>
-            </select>
-          </div>
-          <div>
-            <label class="block text-[10px] text-slate-400 font-bold mb-1">Wheel Rims</label>
-            <select id="mod-rim-select" onchange="updateCarModification('rimStyle', this.value)" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-white font-bold">
-              <option value="sport">Sport Blue</option>
-              <option value="mesh">Alloy Mesh</option>
-              <option value="turbo">Turbo Gold</option>
-            </select>
-          </div>
-          <div>
-            <label class="block text-[10px] text-slate-400 font-bold mb-1">Underglow</label>
-            <select id="mod-underglow-select" onchange="updateCarModification('underglow', this.value)" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-white font-bold">
-              <option value="none">Off</option>
-              <option value="blue">Blue</option>
-              <option value="amber">Amber</option>
-              <option value="cyan">Cyan</option>
-              <option value="crimson">Crimson</option>
-            </select>
-          </div>
-          <div class="flex items-end justify-between bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5">
-            <span class="text-[10px] text-slate-400 font-bold">Paint / Beam</span>
-            <div class="flex items-center gap-2">
-              <input type="color" id="garage-color-picker" value="#3b82f6" onchange="updateCarColor(this.value)" title="Body Paint" class="w-6 h-6 rounded cursor-pointer bg-transparent border-none">
-              <input type="color" id="mod-headlight-tint" value="#fef08a" onchange="updateCarModification('headlightTint', this.value)" title="Headlight Tint" class="w-6 h-6 rounded cursor-pointer bg-transparent border-none">
-            </div>
-          </div>
-        </div>
-      </div>
-
       <div id="garage-stats-container" class="space-y-3 overflow-y-auto pr-1 flex-1"></div>
     </div>
   </div>
@@ -395,11 +359,6 @@
       </div>
 
       <div class="space-y-4">
-        <div class="flex items-center justify-between bg-slate-800 px-4 py-3 rounded-xl border border-slate-700">
-          <span class="text-xs text-slate-300 font-bold">Car Paint Color:</span>
-          <input type="color" id="settings-color-picker" value="#3b82f6" onchange="updateCarColor(this.value)" class="w-8 h-8 rounded cursor-pointer bg-transparent border-none">
-        </div>
-
         <div class="bg-slate-800 px-4 py-3 rounded-xl border border-slate-700 space-y-2">
           <div class="flex justify-between items-center">
             <span class="text-xs text-slate-300 font-bold">Touch Control Layout</span>
@@ -538,7 +497,7 @@
       <p id="pause-modal-subtitle" class="text-[11px] text-amber-400 font-semibold hidden"></p>
       <div class="space-y-2 pt-2">
         <button onclick="togglePause()" class="w-full py-3 bg-blue-600 hover:bg-blue-500 text-white font-bold rounded-xl text-sm">Resume</button>
-        <button onclick="openGarageModal()" class="w-full py-2.5 bg-emerald-600 hover:bg-emerald-500 text-white font-bold rounded-xl text-xs flex items-center justify-center space-x-1.5"><i class="fa-solid fa-wrench"></i><span>Tuning Garage</span></button>
+        <button onclick="openGarageModal()" class="w-full py-2.5 bg-emerald-600 hover:bg-emerald-500 text-white font-bold rounded-xl text-xs flex items-center justify-center space-x-1.5"><i class="fa-solid fa-warehouse"></i><span>Garage</span></button>
         <button onclick="document.getElementById('modal-pause').classList.add('hidden'); startControlAdjustment();" class="w-full py-2.5 bg-amber-600 hover:bg-amber-500 text-white font-bold rounded-xl text-xs flex items-center justify-center space-x-1.5"><i class="fa-solid fa-up-down-left-right"></i><span>Reposition Touch Controls</span></button>
         <button onclick="openSettingsModal()" class="w-full py-2.5 bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold rounded-xl border border-slate-700 text-xs">Settings</button>
         <button id="btn-pause-restart" onclick="restartCurrentLevel()" class="w-full py-2.5 bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold rounded-xl border border-slate-700 text-xs">Restart Level</button>
@@ -547,13 +506,9 @@
     </div>
   </div>
 
-  <div id="modal-countdown" class="fixed inset-0 z-50 bg-slate-950/45 backdrop-blur-[2px] hidden flex flex-col items-center justify-center space-y-5 px-6 text-center pointer-events-none">
-    <div class="flex flex-col items-center space-y-2">
-      <span id="countdown-stage-badge" class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-widest bg-slate-900/90 text-amber-300 border border-amber-400/40">PRE-RACE GRID COUNTDOWN</span>
-      <div id="countdown-number" class="text-7xl font-black italic tracking-wider text-amber-400 neon-text transition-transform duration-150">3</div>
-      <div id="countdown-subtext" class="text-xs font-semibold text-slate-200 tracking-wide">Get ready on the starting grid...</div>
-    </div>
-    <div class="bg-slate-900/95 border border-slate-700/90 p-4 rounded-2xl max-w-sm w-full shadow-2xl pointer-events-auto">
+  <div id="modal-countdown" class="fixed inset-0 z-50 bg-slate-950/30 backdrop-blur-[2px] hidden flex flex-col items-center justify-center space-y-6 px-6 text-center pointer-events-none">
+    <div id="countdown-number" class="text-6xl font-black italic tracking-wider text-amber-400 neon-text animate-pulse">3</div>
+    <div class="bg-slate-900/90 border border-slate-800 p-4 rounded-2xl max-w-sm w-full shadow-2xl pointer-events-auto">
       <div class="text-[10px] text-amber-400 font-bold uppercase mb-1"><i class="fa-solid fa-lightbulb mr-1"></i> Pro Tip</div>
       <div id="countdown-tip-text" class="text-xs text-slate-300">Upgrade your car from the garage for better performance and higher top speeds!</div>
     </div>
