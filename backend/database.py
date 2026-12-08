@@ -1,9 +1,10 @@
+# database.py (MODIFIED — added car customization defaults & normalization)
 """
 database.py
 -----------
-Database layer storing user profiles, vehicle stats, level progression,
-lifetime earnings, and global/level/daily leaderboards with atomic JSON
-persistence so state survives server restarts while remaining fast in memory.
+Database layer storing user profiles, vehicle stats, car customization options,
+level progression, lifetime earnings, and global/level/daily leaderboards with
+atomic JSON persistence so state survives server restarts while remaining fast in memory.
 """
 
 import datetime
@@ -63,12 +64,20 @@ DEFAULT_STAT_SPECS = {
     "friction":     {"default": 0.975, "min": 0.850, "max": 0.999, "step": 0.01},
 }
 
+DEFAULT_CUSTOMIZATION = {
+    "spoiler": "gt",
+    "rimStyle": "sport",
+    "headlightTint": "#fef08a",
+    "underglow": "none",
+}
+
 DEFAULT_USER_PREFS = {
     "coins": 100,
     "lifetime_earnings": 0,
     "completed_levels": [],
     "completed_night_levels": [],
     "control_pos": {"bottom": 24, "left": 24},
+    "customization": DEFAULT_CUSTOMIZATION,
     "bgm_volume": 0.8,
     "sfx_volume": 1.0,
     "bgm_enabled": True,
@@ -127,12 +136,44 @@ def _normalize_stats(raw_stats: dict | None) -> dict:
     return normalized
 
 
+def _normalize_customization(raw_custom: dict | None) -> dict:
+    """Normalizes car modification options with safe defaults."""
+    source = raw_custom if isinstance(raw_custom, dict) else {}
+    valid_spoilers = {"none", "gt", "wing"}
+    valid_rims = {"sport", "mesh", "turbo"}
+    valid_underglow = {"none", "blue", "amber", "cyan", "crimson"}
+
+    spoiler = str(source.get("spoiler", DEFAULT_CUSTOMIZATION["spoiler"]))
+    if spoiler not in valid_spoilers:
+        spoiler = DEFAULT_CUSTOMIZATION["spoiler"]
+
+    rim_style = str(source.get("rimStyle", DEFAULT_CUSTOMIZATION["rimStyle"]))
+    if rim_style not in valid_rims:
+        rim_style = DEFAULT_CUSTOMIZATION["rimStyle"]
+
+    tint = str(source.get("headlightTint", DEFAULT_CUSTOMIZATION["headlightTint"]))
+    if not (len(tint) == 7 and tint.startswith("#")):
+        tint = DEFAULT_CUSTOMIZATION["headlightTint"]
+
+    underglow = str(source.get("underglow", DEFAULT_CUSTOMIZATION["underglow"]))
+    if underglow not in valid_underglow:
+        underglow = DEFAULT_CUSTOMIZATION["underglow"]
+
+    return {
+        "spoiler": spoiler,
+        "rimStyle": rim_style,
+        "headlightTint": tint,
+        "underglow": underglow,
+    }
+
+
 def _normalize_user_record(user: dict) -> dict:
     """Ensures all required user fields and stat bounds are consistent."""
     for key, default_val in DEFAULT_USER_PREFS.items():
         if key not in user or user[key] is None:
             user[key] = _clone_default_pref(default_val)
     user["stats"] = _normalize_stats(user.get("stats"))
+    user["customization"] = _normalize_customization(user.get("customization"))
     return user
 
 
@@ -260,9 +301,10 @@ def get_or_create_user(username: str, password: str, color: str = "#3b82f6") -> 
                 "password": password,
                 "color": color,
                 "stats": _build_default_stats(),
+                "customization": _clone_default_pref(DEFAULT_CUSTOMIZATION),
             })
             _save_locked()
-        elif not isinstance(USERS_DB[username].get("stats"), dict):
+        else:
             _normalize_user_record(USERS_DB[username])
         return USERS_DB[username]
 
