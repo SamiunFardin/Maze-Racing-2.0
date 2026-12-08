@@ -1,10 +1,9 @@
-# main.py (MODIFIED — added /api/settings/customization endpoint)
 """
 main.py
 -------
 FastAPI REST backend handling user authentication, campaign/night-drive progress rewards,
-garage stat upgrades/tuning, car modification/settings updates, timely daily/weekly
-leaderboard payouts, and top-100 leaderboard data retrieval.
+garage stat upgrades/tuning, settings updates, timely daily/weekly leaderboard payouts,
+and top-100 leaderboard data retrieval.
 """
 
 from fastapi import FastAPI, HTTPException, Request
@@ -16,7 +15,6 @@ from backend.database import (
     credit_user_coins,
     get_campaign_coin_reward,
     get_leaderboard_reward_for_rank,
-    _normalize_customization,
     LEVEL_LEADERBOARDS,
     DAILY_LEADERBOARD,
     REWARD_STATE,
@@ -278,22 +276,6 @@ async def update_color(request: Request):
     if username in USERS_DB:
         USERS_DB[username]["color"] = color
         save_database_state()
-    return {"status": "success"}
-
-
-@app.post("/api/settings/customization")
-async def update_customization(request: Request):
-    """Updates car modification parts (spoiler, rims, headlight tint, underglow)."""
-    data = await request.json()
-    username = data.get("username")
-    customization = data.get("customization")
-    if username in USERS_DB:
-        merged = dict(USERS_DB[username].get("customization") or {})
-        if isinstance(customization, dict):
-            merged.update(customization)
-        USERS_DB[username]["customization"] = _normalize_customization(merged)
-        save_database_state()
-        return {"status": "success", "customization": USERS_DB[username]["customization"]}
     return {"status": "success"}
 
 
