@@ -1892,7 +1892,7 @@ function renderMiniMap() {
   ctx.moveTo(0, -5);
   ctx.lineTo(3.5, 3.5);
   ctx.lineTo(-3.5, 3.5);
-  context.closePath();
+  ctx.closePath();
   ctx.fill();
   ctx.restore();
 
