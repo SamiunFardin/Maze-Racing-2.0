@@ -1126,7 +1126,6 @@ function drawBrickWallTile(context, r, c, x, y, size, maze = currentMaze) {
   const edgeDepth = Math.min(9, size * 0.13);
   const edgeShadow = 'rgba(3, 7, 14, 0.52)';
 
-  // Soft depth shadow along exposed wall faces
   if (!topW) {
     const edge = context.createLinearGradient(x, y, x, y + edgeDepth);
     edge.addColorStop(0, edgeShadow);
@@ -1156,7 +1155,6 @@ function drawBrickWallTile(context, r, c, x, y, size, maze = currentMaze) {
     context.fillRect(x + size - edgeDepth, y, edgeDepth, size);
   }
 
-  // Seamless wall-edge trim (flush navy band without broken inset amber lines)
   const rimWidth = Math.min(1.6, size * 0.024);
   context.fillStyle = '#070d17';
   if (!topW) context.fillRect(x, y, size, rimWidth);
@@ -1170,7 +1168,6 @@ function drawBrickWallTile(context, r, c, x, y, size, maze = currentMaze) {
   if (!leftW) context.fillRect(x + rimWidth, y, trimW, size);
   if (!rightW) context.fillRect(x + size - rimWidth - trimW, y, trimW, size);
 
-  // Clean corner caps on exposed outer wall corners
   const capSize = Math.min(9.5, size * 0.14);
   if (capSize >= 3) {
     const drawCornerCap = (cx, cy) => {
@@ -1197,49 +1194,44 @@ function drawBrickWallTile(context, r, c, x, y, size, maze = currentMaze) {
   }
 }
 
-function drawApexCurb(context, x, y, length, side, phase = 0, joinStart = false, joinEnd = false) {
+function drawApexCurb(context, x, y, length, side, phase = 0) {
   const segCount = Math.max(4, Math.round(length / 8.75));
   const segLen = length / segCount;
   const thickness = Math.max(1.2, Math.min(4.8, length * 0.068));
-  const overlap = Math.max(0.6, segLen * 0.08);
-  const extStart = joinStart ? thickness : 0;
-  const extEnd = joinEnd ? thickness : 0;
 
   for (let i = 0; i < segCount; i++) {
-    const fill = (i + phase) % 2 === 0 ? MAZE_THEME.curbYellow : MAZE_THEME.curbBlue;
-    const startOffset = i === 0 ? -extStart : -overlap * 0.5;
-    const endOffset = i === segCount - 1 ? extEnd : overlap * 0.5;
-    const segStart = x + i * segLen + startOffset;
-    const segSpan = segLen + (i * segLen + segLen + endOffset - segStart);
+    const startPos = i * segLen;
+    const endPos = i === segCount - 1 ? length : (i + 1) * segLen + 0.5;
+    const span = Math.max(0, endPos - startPos);
+    context.fillStyle = (i + phase) % 2 === 0 ? MAZE_THEME.curbYellow : MAZE_THEME.curbBlue;
 
-    context.fillStyle = fill;
     if (side === 'top') {
-      context.fillRect(segStart, y, segSpan, thickness);
+      context.fillRect(x + startPos, y, span, thickness);
     } else if (side === 'bottom') {
-      context.fillRect(segStart, y - thickness, segSpan, thickness);
+      context.fillRect(x + startPos, y - thickness, span, thickness);
     } else if (side === 'left') {
-      context.fillRect(x, segStart, thickness, segSpan);
+      context.fillRect(x, y + startPos, thickness, span);
     } else if (side === 'right') {
-      context.fillRect(x - thickness, segStart, thickness, segSpan);
+      context.fillRect(x - thickness, y + startPos, thickness, span);
     }
   }
 
-  // Continuous divider line separating the curb from the asphalt road surface
+  // Divider line strictly along this single road-wall edge
   context.strokeStyle = 'rgba(5, 9, 16, 0.92)';
   context.lineWidth = Math.max(0.5, Math.min(1.15, length * 0.015));
   context.beginPath();
   if (side === 'top') {
-    context.moveTo(x - extStart, y + thickness);
-    context.lineTo(x + length + extEnd, y + thickness);
+    context.moveTo(x, y + thickness);
+    context.lineTo(x + length, y + thickness);
   } else if (side === 'bottom') {
-    context.moveTo(x - extStart, y - thickness);
-    context.lineTo(x + length + extEnd, y - thickness);
+    context.moveTo(x, y - thickness);
+    context.lineTo(x + length, y - thickness);
   } else if (side === 'left') {
-    context.moveTo(x + thickness, y - extStart);
-    context.lineTo(x + thickness, y + length + extEnd);
+    context.moveTo(x + thickness, y);
+    context.lineTo(x + thickness, y + length);
   } else if (side === 'right') {
-    context.moveTo(x - thickness, y - extStart);
-    context.lineTo(x - thickness, y + length + extEnd);
+    context.moveTo(x - thickness, y);
+    context.lineTo(x - thickness, y + length);
   }
   context.stroke();
 }
@@ -1265,6 +1257,15 @@ function drawInsideCornerTrim(context, x, y, size, mask) {
   context.save();
   for (const cn of corners) {
     if (!cn.active) continue;
+
+    // Fill corner curb bridge so adjacent horizontal & vertical curbs meet seamlessly
+    context.fillStyle = MAZE_THEME.curbYellow;
+    context.fillRect(
+      Math.min(cn.cx - curbT, cn.cx + cn.sx * curbT),
+      Math.min(cn.cy - curbT, cn.cy + cn.sy * curbT),
+      curbT * 2,
+      curbT * 2
+    );
 
     // Recessed corner pocket shadow
     const grad = context.createRadialGradient(cn.cx, cn.cy, 0.5, cn.cx, cn.cy, cornerLen * 1.1);
@@ -1404,7 +1405,7 @@ function drawMazeSurface(context, maze, tileSize, offsetX = 0, offsetY = 0, boun
     }
   }
 
-  // Draw seamless road-to-wall curbs with consistent phase and corner joins
+  // Draw each road-to-wall curb strictly within its own cell edge
   for (let r = minRow; r <= maxRow; r++) {
     for (let c = minCol; c <= maxCol; c++) {
       if (maze.grid[r][c] !== 0) continue;
@@ -1414,25 +1415,13 @@ function drawMazeSurface(context, maze, tileSize, offsetX = 0, offsetY = 0, boun
         if (dx * dx + dy * dy > radiusSq) continue;
       }
       const mask = maze.wallNeighborMasks?.[r]?.[c] || 0;
-      const wallTop = (mask & 2) !== 0;
-      const wallBottom = (mask & 4) !== 0;
-      const wallLeft = (mask & 8) !== 0;
-      const wallRight = (mask & 16) !== 0;
       const x = offsetX + c * tileSize;
       const y = offsetY + r * tileSize;
-
-      if (wallTop) {
-        drawApexCurb(context, x, y, tileSize, 'top', c & 1, wallLeft, wallRight);
-      }
-      if (wallBottom) {
-        drawApexCurb(context, x, y + tileSize, tileSize, 'bottom', c & 1, wallLeft, wallRight);
-      }
-      if (wallLeft) {
-        drawApexCurb(context, x, y, tileSize, 'left', r & 1, wallTop, wallBottom);
-      }
-      if (wallRight) {
-        drawApexCurb(context, x + tileSize, y, tileSize, 'right', r & 1, wallTop, wallBottom);
-      }
+      const phase = (r + c) & 1;
+      if ((mask & 2) !== 0) drawApexCurb(context, x, y, tileSize, 'top', phase);
+      if ((mask & 4) !== 0) drawApexCurb(context, x, y + tileSize, tileSize, 'bottom', phase);
+      if ((mask & 8) !== 0) drawApexCurb(context, x, y, tileSize, 'left', phase);
+      if ((mask & 16) !== 0) drawApexCurb(context, x + tileSize, y, tileSize, 'right', phase);
     }
   }
 }
