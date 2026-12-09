@@ -180,16 +180,20 @@ let pauseStartedAt = 0;
 let elapsedTime = 0;
 let animFrameId = null;
 
+// Fixed-timestep physics accumulator (60 Hz reference step) so speed is identical across all devices/refresh rates
 const FIXED_PHYSICS_DT = 1 / 60;
 const MAX_FRAME_DT = 0.05;
 let lastFrameTime = 0;
 let physicsAccumulator = 0;
 
+// Daily Challenge collision penalty state (2 seconds = 2000 ms per collision)
 const DAILY_COLLISION_PENALTY_MS = 2000;
 let dailyCollisionCount = 0;
 
+// Minimap bounding box for touch/click detection
 let minimapRect = { x: 0, y: 76, size: 110 };
 
+// Full Map Zoom & Pan state
 let fullMapState = {
   zoom: 1.0,
   panX: 0,
@@ -207,6 +211,8 @@ const fullMapCanvas = document.getElementById('fullMapCanvas');
 const fullMapCtx = fullMapCanvas.getContext('2d');
 const TILE_SIZE = 70;
 
+// Visual theme palette modeled after staggered navy-slate brick walls,
+// yellow/blue-slate hazard curbs, and dark asphalt roads with center markings.
 const MAZE_THEME = {
   outerVoid: '#040810',
   outerTier1: '#08101c',
@@ -705,6 +711,7 @@ function resetFullMapTransform() {
 function setupFullMapGestures() {
   if (!fullMapCanvas) return;
 
+  // 1-Finger Touch Pan & 2-Finger Pinch-to-Zoom
   fullMapCanvas.addEventListener('touchstart', (e) => {
     e.preventDefault();
     if (e.touches.length === 1) {
@@ -748,6 +755,7 @@ function setupFullMapGestures() {
     fullMapState.initialPinchDist = null;
   });
 
+  // Desktop Mouse Drag Pan & Wheel Zoom support
   fullMapCanvas.addEventListener('mousedown', (e) => {
     fullMapState.isDragging = true;
     fullMapState.lastX = e.clientX;
@@ -891,6 +899,7 @@ function prepareAndStartLevel(mazeConfig) {
   car.isColliding = false;
   carTrailPath.push({ x: car.x, y: car.y });
 
+  // Reset inputs so car never auto-accelerates
   inputs.gas = false;
   inputs.brake = false;
   inputs.steerLeft = false;
@@ -993,6 +1002,7 @@ function updatePhysics() {
     collided = true;
   }
 
+  // Count each wall collision once per step during Daily Challenge mode
   if (collided && !car.isColliding && isDailyChallengeMatch()) {
     dailyCollisionCount += 1;
     updateHUDDailyCollisions();
@@ -1044,6 +1054,7 @@ function fillScaledSurfaceTile(context, pattern, fallbackColor, x, y, size) {
 }
 
 function drawOuterMazeDepth(context, offsetX, offsetY, mazeWidth, mazeHeight, tileSize) {
+  // Multi-tiered circuit perimeter & depth bands outside the maze boundary
   const bands = [
     { pad: tileSize * 4.2, fill: MAZE_THEME.outerTier1, stroke: 'rgba(75, 145, 232, 0.07)' },
     { pad: tileSize * 2.7, fill: MAZE_THEME.outerTier2, stroke: 'rgba(104, 169, 247, 0.13)' },
@@ -1062,6 +1073,7 @@ function drawOuterMazeDepth(context, offsetX, offsetY, mazeWidth, mazeHeight, ti
     context.fillStyle = b.fill;
     context.fillRect(bx, by, bw, bh);
 
+    // Subtle technical terrace grid lines
     const step = Math.max(18, tileSize * (0.7 + i * 0.2));
     context.strokeStyle = i < 2 ? 'rgba(104, 169, 247, 0.035)' : 'rgba(104, 169, 247, 0.05)';
     context.lineWidth = 1;
@@ -1076,10 +1088,12 @@ function drawOuterMazeDepth(context, offsetX, offsetY, mazeWidth, mazeHeight, ti
     }
     context.stroke();
 
+    // Rim highlight on top/left and subtle shadow on bottom/right of each terrace
     context.strokeStyle = b.stroke;
     context.lineWidth = Math.max(1, tileSize * 0.02);
     context.strokeRect(bx + 0.5, by + 0.5, bw - 1, bh - 1);
 
+    // Perimeter tick markers along the outer terrace frame
     const tickSpacing = Math.max(24, tileSize * 1.2);
     const tickLen = Math.max(4, tileSize * 0.12);
     context.strokeStyle = i === bands.length - 1 ? 'rgba(255, 202, 40, 0.45)' : 'rgba(104, 169, 247, 0.22)';
@@ -1099,6 +1113,7 @@ function drawOuterMazeDepth(context, offsetX, offsetY, mazeWidth, mazeHeight, ti
     context.stroke();
   }
 
+  // Deep drop shadow & outer perimeter glow right around the maze wall edge
   const shadowPad = Math.max(12, tileSize * 0.42);
   context.shadowColor = 'rgba(2, 5, 11, 0.88)';
   context.shadowBlur = Math.max(18, tileSize * 0.5);
@@ -1126,6 +1141,7 @@ function drawBrickWallTile(context, r, c, x, y, size, maze = currentMaze) {
   const edgeDepth = Math.min(9, size * 0.13);
   const edgeShadow = 'rgba(3, 7, 14, 0.52)';
 
+  // Soft depth shadow along exposed wall faces
   if (!topW) {
     const edge = context.createLinearGradient(x, y, x, y + edgeDepth);
     edge.addColorStop(0, edgeShadow);
@@ -1155,8 +1171,9 @@ function drawBrickWallTile(context, r, c, x, y, size, maze = currentMaze) {
     context.fillRect(x + size - edgeDepth, y, edgeDepth, size);
   }
 
-  const rimWidth = Math.min(1.6, size * 0.024);
+  // Clean, flush wall-edge border (dark mortar rim + navy trim + amber rail)
   context.fillStyle = '#070d17';
+  const rimWidth = Math.min(2, size * 0.028);
   if (!topW) context.fillRect(x, y, size, rimWidth);
   if (!botW) context.fillRect(x, y + size - rimWidth, size, rimWidth);
   if (!leftW) context.fillRect(x, y, rimWidth, size);
@@ -1168,7 +1185,43 @@ function drawBrickWallTile(context, r, c, x, y, size, maze = currentMaze) {
   if (!leftW) context.fillRect(x + rimWidth, y, trimW, size);
   if (!rightW) context.fillRect(x + size - rimWidth - trimW, y, trimW, size);
 
-  const capSize = Math.min(9.5, size * 0.14);
+  context.strokeStyle = '#ffca28';
+  context.lineWidth = Math.max(0.65, Math.min(1.4, size * 0.02));
+  if (!topW) {
+    const x1 = leftW ? x : x + trimW;
+    const x2 = rightW ? x + size : x + size - trimW;
+    context.beginPath();
+    context.moveTo(x1, y + rimWidth + trimW);
+    context.lineTo(x2, y + rimWidth + trimW);
+    context.stroke();
+  }
+  if (!botW) {
+    const x1 = leftW ? x : x + trimW;
+    const x2 = rightW ? x + size : x + size - trimW;
+    context.beginPath();
+    context.moveTo(x1, y + size - rimWidth - trimW);
+    context.lineTo(x2, y + size - rimWidth - trimW);
+    context.stroke();
+  }
+  if (!leftW) {
+    const y1 = topW ? y : y + trimW;
+    const y2 = botW ? y + size : y + size - trimW;
+    context.beginPath();
+    context.moveTo(x + rimWidth + trimW, y1);
+    context.lineTo(x + rimWidth + trimW, y2);
+    context.stroke();
+  }
+  if (!rightW) {
+    const y1 = topW ? y : y + trimW;
+    const y2 = botW ? y + size : y + size - trimW;
+    context.beginPath();
+    context.moveTo(x + size - rimWidth - trimW, y1);
+    context.lineTo(x + size - rimWidth - trimW, y2);
+    context.stroke();
+  }
+
+  // Clean corner caps on exposed outer corners (no protruding diagonal bars into roads)
+  const capSize = Math.min(10, size * 0.15);
   if (capSize >= 3) {
     const drawCornerCap = (cx, cy) => {
       context.save();
@@ -1177,11 +1230,11 @@ function drawBrickWallTile(context, r, c, x, y, size, maze = currentMaze) {
       context.roundRect(cx - capSize / 2, cy - capSize / 2, capSize, capSize, capSize * 0.22);
       context.fill();
       context.strokeStyle = '#4b91e8';
-      context.lineWidth = Math.max(0.6, Math.min(1.2, size * 0.017));
+      context.lineWidth = Math.max(0.6, Math.min(1.25, size * 0.018));
       context.stroke();
-      context.fillStyle = MAZE_THEME.curbYellow;
+      context.fillStyle = '#ffca28';
       context.beginPath();
-      const core = capSize * 0.24;
+      const core = capSize * 0.26;
       context.roundRect(cx - core / 2, cy - core / 2, core, core, core * 0.2);
       context.fill();
       context.restore();
@@ -1195,30 +1248,26 @@ function drawBrickWallTile(context, r, c, x, y, size, maze = currentMaze) {
 }
 
 function drawApexCurb(context, x, y, length, side, phase = 0) {
-  const segCount = Math.max(4, Math.round(length / 8.75));
+  const segCount = Math.max(3, Math.round(length / 10));
   const segLen = length / segCount;
-  const thickness = Math.max(1.2, Math.min(4.8, length * 0.068));
+  const thickness = Math.max(0.35, Math.min(4.6, length * 0.068));
 
   for (let i = 0; i < segCount; i++) {
-    const startPos = i * segLen;
-    const endPos = i === segCount - 1 ? length : (i + 1) * segLen + 0.5;
-    const span = Math.max(0, endPos - startPos);
-    context.fillStyle = (i + phase) % 2 === 0 ? MAZE_THEME.curbYellow : MAZE_THEME.curbBlue;
-
+    context.fillStyle = (i + phase) % 2 === 0 ? MAZE_THEME.curbBlue : MAZE_THEME.curbYellow;
     if (side === 'top') {
-      context.fillRect(x + startPos, y, span, thickness);
+      context.fillRect(x + i * segLen, y, segLen + 0.35, thickness);
     } else if (side === 'bottom') {
-      context.fillRect(x + startPos, y - thickness, span, thickness);
+      context.fillRect(x + i * segLen, y - thickness, segLen + 0.35, thickness);
     } else if (side === 'left') {
-      context.fillRect(x, y + startPos, thickness, span);
+      context.fillRect(x, y + i * segLen, thickness, segLen + 0.35);
     } else if (side === 'right') {
-      context.fillRect(x - thickness, y + startPos, thickness, span);
+      context.fillRect(x - thickness, y + i * segLen, thickness, segLen + 0.35);
     }
   }
 
-  // Divider line strictly along this single road-wall edge
+  // Crisp divider line separating the curb from the asphalt road surface
   context.strokeStyle = 'rgba(5, 9, 16, 0.92)';
-  context.lineWidth = Math.max(0.5, Math.min(1.15, length * 0.015));
+  context.lineWidth = Math.max(0.45, Math.min(1.15, length * 0.015));
   context.beginPath();
   if (side === 'top') {
     context.moveTo(x, y + thickness);
@@ -1243,7 +1292,7 @@ function drawInsideCornerTrim(context, x, y, size, mask) {
   const wallLeft = (mask & 8) !== 0;
   const wallRight = (mask & 16) !== 0;
 
-  const curbT = Math.max(1.2, Math.min(4.8, size * 0.068));
+  const curbT = Math.max(1.5, Math.min(4.6, size * 0.068));
   const cornerLen = Math.max(4.5, Math.min(12.5, size * 0.175));
   const offset = curbT + Math.max(1.5, size * 0.025);
 
@@ -1258,15 +1307,6 @@ function drawInsideCornerTrim(context, x, y, size, mask) {
   for (const cn of corners) {
     if (!cn.active) continue;
 
-    // Fill corner curb bridge so adjacent horizontal & vertical curbs meet seamlessly
-    context.fillStyle = MAZE_THEME.curbYellow;
-    context.fillRect(
-      Math.min(cn.cx - curbT, cn.cx + cn.sx * curbT),
-      Math.min(cn.cy - curbT, cn.cy + cn.sy * curbT),
-      curbT * 2,
-      curbT * 2
-    );
-
     // Recessed corner pocket shadow
     const grad = context.createRadialGradient(cn.cx, cn.cy, 0.5, cn.cx, cn.cy, cornerLen * 1.1);
     grad.addColorStop(0, 'rgba(3, 6, 12, 0.52)');
@@ -1276,7 +1316,7 @@ function drawInsideCornerTrim(context, x, y, size, mask) {
     context.arc(cn.cx, cn.cy, cornerLen * 1.1, 0, Math.PI * 2);
     context.fill();
 
-    // Flush L-bracket aligned cleanly parallel to adjacent curbs
+    // Flush L-bracket aligned parallel to the adjacent curbs
     context.strokeStyle = 'rgba(255, 202, 40, 0.85)';
     context.lineWidth = Math.max(0.9, size * 0.02);
     context.lineCap = 'square';
@@ -1285,6 +1325,12 @@ function drawInsideCornerTrim(context, x, y, size, mask) {
     context.lineTo(cn.cx, cn.cy);
     context.lineTo(cn.cx + cn.sx * cornerLen, cn.cy);
     context.stroke();
+
+    // Corner stud
+    context.fillStyle = MAZE_THEME.curbYellow;
+    context.beginPath();
+    context.arc(cn.cx, cn.cy, Math.max(1.1, size * 0.024), 0, Math.PI * 2);
+    context.fill();
   }
   context.restore();
 }
@@ -1405,7 +1451,7 @@ function drawMazeSurface(context, maze, tileSize, offsetX = 0, offsetY = 0, boun
     }
   }
 
-  // Draw each road-to-wall curb strictly within its own cell edge
+  // Draw each road-to-wall curb once over visible road cells.
   for (let r = minRow; r <= maxRow; r++) {
     for (let c = minCol; c <= maxCol; c++) {
       if (maze.grid[r][c] !== 0) continue;
@@ -1622,6 +1668,7 @@ function renderWorld() {
     TILE_SIZE
   );
 
+  // View culling: only iterate and draw maze tiles within the rotated viewport radius
   const halfDiag = Math.hypot(screenCenterX, screenCenterY);
   const cullRadius = halfDiag + TILE_SIZE * 1.5;
   const cullRadiusSq = cullRadius * cullRadius;
@@ -1641,6 +1688,7 @@ function renderWorld() {
     radiusSq: cullRadiusSq
   });
 
+  // Start & Finish Checkered Zones
   drawCheckeredZone(
     ctx,
     currentMaze.start.x * TILE_SIZE,
@@ -1671,6 +1719,7 @@ function renderWorld() {
     ctx.stroke();
   }
 
+  // Render opponent ghosts + upright usernames in Multiplayer
   for (let sid in multiplayerGhosts) {
     let g = multiplayerGhosts[sid];
     ctx.save();
@@ -1686,7 +1735,7 @@ function renderWorld() {
     if (isMultiplayerMatch() && g.username) {
       ctx.save();
       ctx.translate(g.x, g.y);
-      ctx.rotate(car.angle);
+      ctx.rotate(car.angle); // Keep label upright relative to player's screen camera
       drawNameTag(ctx, g.username, 0, -car.height / 2 - 10, 'rgba(15, 23, 42, 0.85)', '#fde047');
       ctx.restore();
     }
@@ -1694,6 +1743,7 @@ function renderWorld() {
 
   ctx.restore();
 
+  // Render Player's Car at center
   ctx.save();
   ctx.translate(screenCenterX, screenCenterY);
   drawRaceCar(ctx, car.width, car.height, car.color, {
@@ -1702,6 +1752,7 @@ function renderWorld() {
     isColliding: car.isColliding
   });
 
+  // Render local player's username above car in Multiplayer mode
   if (isMultiplayerMatch() && typeof currentUser === 'string' && currentUser) {
     drawNameTag(ctx, currentUser, 0, -car.height / 2 - 10, 'rgba(37, 99, 235, 0.9)', '#ffffff');
   }
@@ -1744,6 +1795,7 @@ function renderMiniMap() {
   const scaleX = mapSize / (currentMaze.cols * TILE_SIZE);
   const scaleY = mapSize / (currentMaze.rows * TILE_SIZE);
 
+  // Keep the map's wall and road palette consistent with the main renderer.
   for (let r = 0; r < currentMaze.rows; r++) {
     for (let c = 0; c < currentMaze.cols; c++) {
       if (currentMaze.grid[r][c] === 1) {
@@ -1766,6 +1818,7 @@ function renderMiniMap() {
     }
   }
 
+  // Start and finish markers use the circuit's blue and amber accents.
   ctx.fillStyle = MAZE_THEME.startLight;
   ctx.fillRect(
     x + currentMaze.start.x * cellW - 1,
@@ -1782,6 +1835,7 @@ function renderMiniMap() {
     Math.max(4, cellH + 2)
   );
 
+  // Player Trail
   if (carTrailPath.length > 1) {
     ctx.strokeStyle = MAZE_THEME.curbAccent;
     ctx.lineWidth = 1.8;
@@ -1793,6 +1847,7 @@ function renderMiniMap() {
     ctx.stroke();
   }
 
+  // Opponent Ghosts on Minimap
   for (let sid in multiplayerGhosts) {
     const g = multiplayerGhosts[sid];
     ctx.fillStyle = g.color || MAZE_THEME.curbYellow;
@@ -1801,6 +1856,7 @@ function renderMiniMap() {
     ctx.fill();
   }
 
+  // Player Position Arrow
   const carMinimapX = x + car.x * scaleX;
   const carMinimapY = y + car.y * scaleY;
   ctx.save();
@@ -1843,6 +1899,7 @@ function renderFullMazeMap() {
   drawOuterMazeDepth(fullMapCtx, offsetX, offsetY, mapWidth, mapHeight, tileSize);
   drawMazeSurface(fullMapCtx, currentMaze, tileSize, offsetX, offsetY);
 
+  // Draw Start Tile
   fullMapCtx.fillStyle = MAZE_THEME.startLight;
   fullMapCtx.fillRect(
     offsetX + currentMaze.start.x * tileSize,
@@ -1862,6 +1919,7 @@ function renderFullMazeMap() {
   const worldToMapX = (wx) => offsetX + (wx / TILE_SIZE) * tileSize;
   const worldToMapY = (wy) => offsetY + (wy / TILE_SIZE) * tileSize;
 
+  // Draw Car's Driven Trail
   if (carTrailPath.length > 1) {
     fullMapCtx.strokeStyle = MAZE_THEME.curbAccent;
     fullMapCtx.lineWidth = Math.max(2, tileSize * 0.28);
@@ -1875,6 +1933,7 @@ function renderFullMazeMap() {
     fullMapCtx.stroke();
   }
 
+  // Draw Multiplayer Ghosts on Full Map
   for (let sid in multiplayerGhosts) {
     const g = multiplayerGhosts[sid];
     const gx = worldToMapX(g.x);
@@ -1885,6 +1944,7 @@ function renderFullMazeMap() {
     fullMapCtx.fill();
   }
 
+  // Draw Current Car Position & Heading Arrow
   const cx = worldToMapX(car.x);
   const cy = worldToMapY(car.y);
   const markerRadius = Math.max(5, tileSize * 0.45);
@@ -1953,6 +2013,8 @@ function triggerVictory() {
 function gameLoop(now = performance.now()) {
   if (!gameActive) return;
 
+  // In Singleplayer, pause freezes physics & timer.
+  // In Multiplayer, the race timer and world never stop even if the pause overlay is open!
   if (isPaused && !isMultiplayerMatch()) {
     lastFrameTime = now;
     return;
@@ -1970,6 +2032,7 @@ function gameLoop(now = performance.now()) {
 
   renderWorld();
 
+  // Keep full map live-updated if it is currently open while racing
   const fullMapModal = document.getElementById('modal-full-map');
   if (fullMapModal && !fullMapModal.classList.contains('hidden')) {
     renderFullMazeMap();
