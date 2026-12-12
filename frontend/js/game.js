@@ -1235,11 +1235,31 @@ function drawBrickWallTile(context, r, c, x, y, size, maze = currentMaze) {
 
   // Continuous solid yellow trim line along exposed brick edges beside the curb
   const yellowT = Math.max(2.0, Math.min(3.6, size * 0.05));
+  const rimT = Math.max(1.0, Math.min(1.6, size * 0.022));
   context.fillStyle = MAZE_THEME.curbYellow;
-  if (!topW) context.fillRect(x, y, size, yellowT);
-  if (!botW) context.fillRect(x, y + size - yellowT, size, yellowT);
-  if (!leftW) context.fillRect(x, y, yellowT, size);
-  if (!rightW) context.fillRect(x + size - yellowT, y, yellowT, size);
+  if (!topW) {
+    context.fillRect(x, y, size, yellowT);
+    context.fillStyle = 'rgba(255, 241, 189, 0.42)';
+    context.fillRect(x, y, size, rimT);
+    context.fillStyle = MAZE_THEME.curbYellow;
+  }
+  if (!botW) {
+    context.fillRect(x, y + size - yellowT, size, yellowT);
+    context.fillStyle = 'rgba(255, 241, 189, 0.42)';
+    context.fillRect(x, y + size - rimT, size, rimT);
+    context.fillStyle = MAZE_THEME.curbYellow;
+  }
+  if (!leftW) {
+    context.fillRect(x, y, yellowT, size);
+    context.fillStyle = 'rgba(255, 241, 189, 0.42)';
+    context.fillRect(x, y, rimT, size);
+    context.fillStyle = MAZE_THEME.curbYellow;
+  }
+  if (!rightW) {
+    context.fillRect(x + size - yellowT, y, yellowT, size);
+    context.fillStyle = 'rgba(255, 241, 189, 0.42)';
+    context.fillRect(x + size - rimT, y, rimT, size);
+  }
 }
 
 function drawApexCurb(context, x, y, length, side, phase = 0, spanStart = 0, spanEnd = length) {
@@ -1268,13 +1288,13 @@ function drawApexCurb(context, x, y, length, side, phase = 0, spanStart = 0, spa
     const sx = x + i * segLen;
     const sy = y + i * segLen;
     if (side === 'top') {
-      context.fillRect(sx - 0.35, y, segLen + 0.85, thickness);
+      context.fillRect(sx - 0.45, y, segLen + 1.05, thickness);
     } else if (side === 'bottom') {
-      context.fillRect(sx - 0.35, y - thickness, segLen + 0.85, thickness);
+      context.fillRect(sx - 0.45, y - thickness, segLen + 1.05, thickness);
     } else if (side === 'left') {
-      context.fillRect(x, sy - 0.35, thickness, segLen + 0.85);
+      context.fillRect(x, sy - 0.45, thickness, segLen + 1.05);
     } else if (side === 'right') {
-      context.fillRect(x - thickness, sy - 0.35, thickness, segLen + 0.85);
+      context.fillRect(x - thickness, sy - 0.45, thickness, segLen + 1.05);
     }
   }
 
@@ -1282,13 +1302,13 @@ function drawApexCurb(context, x, y, length, side, phase = 0, spanStart = 0, spa
   context.fillStyle = MAZE_THEME.curbYellow;
   const trimT = Math.max(1.2, Math.min(2.2, length * 0.03));
   if (side === 'top') {
-    context.fillRect(x + spanStart - 0.5, y + thickness - trimT * 0.4, span + 1.0, trimT);
+    context.fillRect(x + spanStart - 0.6, y + thickness - trimT * 0.45, span + 1.2, trimT);
   } else if (side === 'bottom') {
-    context.fillRect(x + spanStart - 0.5, y - thickness - trimT * 0.6, span + 1.0, trimT);
+    context.fillRect(x + spanStart - 0.6, y - thickness - trimT * 0.55, span + 1.2, trimT);
   } else if (side === 'left') {
-    context.fillRect(x + thickness - trimT * 0.4, y + spanStart - 0.5, trimT, span + 1.0);
+    context.fillRect(x + thickness - trimT * 0.45, y + spanStart - 0.6, trimT, span + 1.2);
   } else if (side === 'right') {
-    context.fillRect(x - thickness - trimT * 0.6, y + spanStart - 0.5, trimT, span + 1.0);
+    context.fillRect(x - thickness - trimT * 0.55, y + spanStart - 0.6, trimT, span + 1.2);
   }
 
   context.restore();
@@ -1312,7 +1332,7 @@ function drawInsideCornerTrim(context, x, y, size, mask) {
   context.fillStyle = MAZE_THEME.curbYellow;
   for (const cn of corners) {
     if (!cn.active) continue;
-    context.fillRect(cn.bx - 0.4, cn.by - 0.4, curbT + 0.8, curbT + 0.8);
+    context.fillRect(cn.bx - 0.5, cn.by - 0.5, curbT + 1.0, curbT + 1.0);
   }
   context.restore();
 }
