@@ -42,25 +42,25 @@ LEADERBOARD_REWARD_TIERS = [
     (1, 1, 100),
     (2, 10, 50),
     (11, 20, 45),
-    (21, 30, 30),
-    (31, 40, 25),
+    (21, 30, 40),
+    (31, 40, 35),
     (41, 50, 20),
-    (51, 60, 15),
-    (61, 70, 12),
-    (71, 80, 10),
-    (81, 90, 8),
-    (91, 100, 5),
+    (51, 60, 30),
+    (61, 70, 25),
+    (71, 80, 20),
+    (81, 90, 15),
+    (91, 100, 10),
 ]
 
 # Unified specification for all vehicle stats (single source of truth)
 DEFAULT_STAT_SPECS = {
     "topSpeed":     {"default": 5.0,   "min": 2.0,   "max": 50.0,  "step": 0.1},
-    "acceleration": {"default": 0.03,  "min": 0.01,  "max": 0.30,  "step": 0.01},
-    "brake":        {"default": 0.04,  "min": 0.01,  "max": 0.50,  "step": 0.01},
+    "acceleration": {"default": 0.03,  "min": 0.01,  "max": 0.50,  "step": 0.01},
+    "brake":        {"default": 0.04,  "min": 0.01,  "max": 0.75,  "step": 0.01},
     "turning":      {"default": 0.025, "min": 0.001, "max": 0.5,   "step": 0.001},
     "drift":        {"default": 0.50,  "min": 0.10,  "max": 1.00,  "step": 0.01},
-    "reverse":      {"default": 1.0,   "min": 0.5,   "max": 20.0,  "step": 0.01},
-    "friction":     {"default": 0.975, "min": 0.850, "max": 0.999, "step": 0.01},
+    "reverse":      {"default": 1.0,   "min": 0.5,   "max": 20.0,  "step": 0.1},
+    "friction":     {"default": 0.975, "min": 0.950, "max": 0.999, "step": 0.001},
 }
 
 DEFAULT_USER_PREFS = {
@@ -230,9 +230,9 @@ def get_leaderboard_reward_for_rank(rank: int) -> int:
 
 
 def get_campaign_coin_reward(grid_size: int, is_night_drive: bool = False) -> int:
-    """Returns first-clear coin reward for standard campaign or night drive (2x)."""
+    """Returns first-clear coin reward for standard campaign or night drive (2.5x)."""
     base = CAMPAIGN_BASE_COINS.get(int(grid_size), 10)
-    return base * 2 if is_night_drive else base
+    return base * 2.5 if is_night_drive else base
 
 
 def credit_user_coins(username: str, amount: int, count_as_earning: bool = True):
