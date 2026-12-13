@@ -209,6 +209,7 @@ let pausedTimeTotal = 0;
 let pauseStartedAt = 0;
 let elapsedTime = 0;
 let animFrameId = null;
+let countdownTimerId = null;
 
 // Fixed-timestep physics accumulator (60 Hz reference step)
 const FIXED_PHYSICS_DT = 1 / 60;
@@ -351,7 +352,7 @@ function createWallBrickPattern(targetCtx = ctx) {
 
   const brickShades = ['#1b3358', '#1f3b64', '#172c4d', '#234270', '#1a3154'];
   const rows = 5;
-  const brickH = 70 / rows; // 14
+  const brickH = 70 / rows;
   const brickW = 35;
   const mortar = 2;
 
@@ -366,10 +367,10 @@ function createWallBrickPattern(targetCtx = ctx) {
     const shiftX = (r % 2 === 1) ? (brickW / 2) : 0;
     for (let c = -1; c <= 2; c++) {
       const x = c * brickW + shiftX;
-      const bx = x + mortar / 2; // x + 1
-      const by = y + mortar / 2; // y + 1
-      const bw = brickW - mortar; // 33
-      const bh = brickH - mortar; // 12
+      const bx = x + mortar / 2;
+      const by = y + mortar / 2;
+      const bw = brickW - mortar;
+      const bh = brickH - mortar;
       const shadeIdx = Math.abs((r * 3 + c + 4) % 5);
 
       bCtx.fillStyle = brickShades[shadeIdx];
@@ -415,7 +416,6 @@ function fillWorldPattern(context, pattern, fallbackColor, x, y, w, h, tileSize)
     context.fillStyle = pattern;
     context.fillRect(x, y, w, h);
   } else if (pattern) {
-    // Fallback if DOMMatrix is unavailable: draw pattern in scaled local space aligned to world origin
     context.translate(x, y);
     context.scale(scale, scale);
     context.fillStyle = pattern;
@@ -451,7 +451,6 @@ function renderPass1RoadTile(context, r, c, mask, tileSize, activeAsphaltPattern
   const y = r * tileSize;
   const { wall, topW, botW, leftW, rightW, tlW, trW, blW, brW } = unpackWallMask(mask);
 
-  // Always fill TILE_SIZE x TILE_SIZE with asphaltPattern
   fillWorldPattern(context, activeAsphaltPattern, MAZE_THEME.roadAsphalt, x, y, tileSize, tileSize, tileSize);
 
   if (wall) return;
@@ -460,7 +459,6 @@ function renderPass1RoadTile(context, r, c, mask, tileSize, activeAsphaltPattern
   context.lineCap = 'butt';
   context.lineJoin = 'miter';
 
-  // 1. Inward Wall Contact Gradients (12px reference depth)
   const contactDepth = 12 * s;
   if (topW) {
     const grad = context.createLinearGradient(0, y, 0, y + contactDepth);
@@ -491,7 +489,6 @@ function renderPass1RoadTile(context, r, c, mask, tileSize, activeAsphaltPattern
     context.fillRect(x + tileSize - contactDepth, y, contactDepth, tileSize);
   }
 
-  // 2. 7-Segment Alternating Curbs (5px reference thickness, world-phase locked)
   const segCount = 7;
   const segLen = tileSize / segCount;
   const curbThick = 5 * s;
@@ -518,7 +515,6 @@ function renderPass1RoadTile(context, r, c, mask, tileSize, activeAsphaltPattern
   if (leftW) drawCurbEdge('left', x, y);
   if (rightW) drawCurbEdge('right', x + tileSize, y);
 
-  // Curb Junction Caps (6x6 reference rounded rect, radius 1.5, 1px rgba(7, 12, 20, 0.85) stroke)
   const capSize = 6 * s;
   const capRadius = 1.5 * s;
   const drawJunctionCap = (centerX, centerY, gx, gy) => {
@@ -535,7 +531,6 @@ function renderPass1RoadTile(context, r, c, mask, tileSize, activeAsphaltPattern
   if (botW && leftW) drawJunctionCap(x, y + tileSize, c, r + 1);
   if (botW && rightW) drawJunctionCap(x + tileSize, y + tileSize, c + 1, r + 1);
 
-  // 3. White Boundary Shoulder Lines (shOff = 6.5, stroke rgba(241, 246, 252, 0.34), lineWidth = 1.4)
   const shOff = 6.5 * s;
   context.strokeStyle = 'rgba(241, 246, 252, 0.34)';
   context.lineWidth = 1.4 * s;
@@ -575,7 +570,6 @@ function renderPass1RoadTile(context, r, c, mask, tileSize, activeAsphaltPattern
     context.stroke();
   }
 
-  // Convex Wall-Tip Shoulder Arcs (radius = 6.5)
   if (!topW && !leftW && tlW) {
     context.beginPath();
     context.arc(x, y, shOff, 0, Math.PI * 0.5, false);
@@ -597,7 +591,6 @@ function renderPass1RoadTile(context, r, c, mask, tileSize, activeAsphaltPattern
     context.stroke();
   }
 
-  // 4. Lane Wear, Wheel Tracks & Centerline Dashes
   const cx = x + tileSize * 0.5;
   const cy = y + tileSize * 0.5;
   const arms = [];
@@ -610,7 +603,6 @@ function renderPass1RoadTile(context, r, c, mask, tileSize, activeAsphaltPattern
     context.lineCap = 'round';
     context.lineJoin = 'round';
 
-    // 4a. Solid lane wear: rgba(130, 153, 182, 0.045), lineWidth = 24
     context.setLineDash([]);
     context.strokeStyle = 'rgba(130, 153, 182, 0.045)';
     context.lineWidth = 24 * s;
@@ -621,7 +613,6 @@ function renderPass1RoadTile(context, r, c, mask, tileSize, activeAsphaltPattern
       context.stroke();
     }
 
-    // 4b. Twin wheel tracks: rgba(3, 7, 14, 0.27), lineWidth = 4, offset in [-10, 10]
     context.setLineDash([]);
     context.strokeStyle = 'rgba(3, 7, 14, 0.27)';
     context.lineWidth = 4 * s;
@@ -636,11 +627,9 @@ function renderPass1RoadTile(context, r, c, mask, tileSize, activeAsphaltPattern
       }
     }
 
-    // 4c. Dashed centerline (setLineDash([9, 9]))
     const dashSpec = [9 * s, 9 * s];
     context.setLineDash(dashSpec);
 
-    // Dark backing
     context.strokeStyle = 'rgba(3, 7, 14, 0.72)';
     context.lineWidth = 5 * s;
     for (const [endX, endY] of arms) {
@@ -650,7 +639,6 @@ function renderPass1RoadTile(context, r, c, mask, tileSize, activeAsphaltPattern
       context.stroke();
     }
 
-    // Amber-gold stripe
     context.strokeStyle = 'rgba(255, 202, 40, 0.68)';
     context.lineWidth = 2.2 * s;
     for (const [endX, endY] of arms) {
@@ -660,7 +648,6 @@ function renderPass1RoadTile(context, r, c, mask, tileSize, activeAsphaltPattern
       context.stroke();
     }
 
-    // Bright core
     context.strokeStyle = 'rgba(255, 246, 210, 0.42)';
     context.lineWidth = 0.7 * s;
     for (const [endX, endY] of arms) {
@@ -687,14 +674,12 @@ function renderPass2WallTile(context, r, c, mask, tileSize, activeBrickPattern) 
 
   if (!wall) return;
 
-  // 1. Fill (x, y, tileSize, tileSize) with wallBrickPattern
   fillWorldPattern(context, activeBrickPattern, MAZE_THEME.brickBase, x, y, tileSize, tileSize, tileSize);
 
   context.save();
   context.lineCap = 'butt';
   context.lineJoin = 'miter';
 
-  // 2. Perimeter Coping & Guardrail Trim (trimW = 5) on road-facing edges
   const trimW = 5 * s;
   const outerEdgeW = 2 * s;
 
@@ -723,7 +708,6 @@ function renderPass2WallTile(context, r, c, mask, tileSize, activeBrickPattern) 
     context.fillRect(x + tileSize - outerEdgeW - trimW, y, trimW, tileSize);
   }
 
-  // Amber-gold guardrail pinstripe (#ffca28, lineWidth = 1.5)
   context.strokeStyle = MAZE_THEME.guardrailGold;
   context.lineWidth = 1.5 * s;
   context.lineCap = 'butt';
@@ -761,7 +745,6 @@ function renderPass2WallTile(context, r, c, mask, tileSize, activeBrickPattern) 
     context.stroke();
   }
 
-  // 3. Convex Outer Corner Caps (12x12 rounded rect, radius 2.5, fill #0d1b30, stroke #4b91e8 lw 1.4, inner 3x3 rad 0.8 fill #ffca28)
   const capOuterSize = 12 * s;
   const capOuterRad = 2.5 * s;
   const capInnerSize = 3 * s;
@@ -785,7 +768,6 @@ function renderPass2WallTile(context, r, c, mask, tileSize, activeBrickPattern) 
   if (!botW && !leftW) drawOuterCap(x, y + tileSize);
   if (!botW && !rightW) drawOuterCap(x + tileSize, y + tileSize);
 
-  // 4. Concave Inner Corner Bevels (bevel = 18, lineCap = 'butt')
   const bevel = 18 * s;
   const drawInnerBevel = (cornerX, cornerY, dirX, dirY) => {
     const ax = cornerX + dirX * bevel;
@@ -829,9 +811,6 @@ function renderPass2WallTile(context, r, c, mask, tileSize, activeBrickPattern) 
   context.restore();
 }
 
-/**
- * Renders Passes 1 and 2 over a tile range [r0..r1] x [c0..c1]
- */
 function renderMazePassesRange(context, maze, tileSize, r0, r1, c0, c1, activeAsphaltPattern, activeBrickPattern) {
   const minR = Math.max(0, r0);
   const maxR = Math.min(maze.rows - 1, r1);
@@ -842,14 +821,12 @@ function renderMazePassesRange(context, maze, tileSize, r0, r1, c0, c1, activeAs
   const masks = maze.wallNeighborMasks || buildMazeWallNeighborMasks(maze);
   maze.wallNeighborMasks = masks;
 
-  // Pass 1
   for (let r = minR; r <= maxR; r++) {
     for (let c = minC; c <= maxC; c++) {
       renderPass1RoadTile(context, r, c, masks[r][c], tileSize, activeAsphaltPattern);
     }
   }
 
-  // Pass 2
   for (let r = minR; r <= maxR; r++) {
     for (let c = minC; c <= maxC; c++) {
       renderPass2WallTile(context, r, c, masks[r][c], tileSize, activeBrickPattern);
@@ -857,10 +834,6 @@ function renderMazePassesRange(context, maze, tileSize, r0, r1, c0, c1, activeAs
   }
 }
 
-/**
- * Renders a cached 8x8 tile chunk (expanded by 1 tile on each side during chunk creation
- * so neighbor-dependent shadows/joints/curbs at chunk edges are complete).
- */
 function getOrBuildMazeChunk(maze, tileSize, chunkR, chunkC, activeAsphaltPattern, activeBrickPattern) {
   ensureMazeChunkCache(maze, tileSize);
   const key = `${cachedMazeSignature}|${chunkC},${chunkR}`;
@@ -908,9 +881,6 @@ function getOrBuildMazeChunk(maze, tileSize, chunkR, chunkC, activeAsphaltPatter
   return entry;
 }
 
-/**
- * Draws the cached maze surface (Passes 1 and 2) in world coordinates.
- */
 function drawMazeSurface(context, maze, tileSize = TILE_SIZE, offsetX = 0, offsetY = 0, bounds = null) {
   if (!maze) return;
   const activeAsphalt = asphaltPattern || createAsphaltPattern(context);
@@ -942,9 +912,6 @@ function drawMazeSurface(context, maze, tileSize = TILE_SIZE, offsetX = 0, offse
   context.restore();
 }
 
-/**
- * Outer-Maze Space / Abyss Backdrop (Outside [0, cols * tileSize] x [0, rows * tileSize])
- */
 function drawOuterMazeDepth(context, offsetX, offsetY, mazeWidth, mazeHeight, tileSize = TILE_SIZE, options = {}) {
   const s = tileSize / REFERENCE_TILE_SIZE;
   const lowEffects = Boolean(options.lowEffects);
@@ -962,7 +929,6 @@ function drawOuterMazeDepth(context, offsetX, offsetY, mazeWidth, mazeHeight, ti
   context.shadowOffsetX = 0;
   context.shadowOffsetY = 0;
 
-  // 1. Camera-Centered Radial Void
   const voidPad = Math.max(viewRadius * 1.4, tileSize * 10);
   const vx = camX - voidPad;
   const vy = camY - voidPad;
@@ -981,12 +947,10 @@ function drawOuterMazeDepth(context, offsetX, offsetY, mazeWidth, mazeHeight, ti
   const right = offsetX + mazeWidth;
   const bottom = offsetY + mazeHeight;
 
-  // 2. 3D Extruded Rim Faces (rimDepth = 26, rimDrop = 34)
   const rimDepth = 26 * s;
   const rimDrop = 34 * s;
   const seamStep = 2 * tileSize;
 
-  // Right face quad: (mazeWidth, 0) -> (mazeWidth + 26, 34) -> (mazeWidth + 26, mazeHeight + 34) -> (mazeWidth, mazeHeight)
   context.save();
   context.beginPath();
   context.moveTo(right, top);
@@ -1012,7 +976,6 @@ function drawOuterMazeDepth(context, offsetX, offsetY, mazeWidth, mazeHeight, ti
   }
   context.restore();
 
-  // Bottom face quad: (0, mazeHeight) -> (mazeWidth, mazeHeight) -> (mazeWidth + 26, mazeHeight + 34) -> (26, mazeHeight + 34)
   context.save();
   context.beginPath();
   context.moveTo(left, bottom);
@@ -1038,7 +1001,6 @@ function drawOuterMazeDepth(context, offsetX, offsetY, mazeWidth, mazeHeight, ti
   }
   context.restore();
 
-  // 3. Maze Perimeter Drop Shadow & Blue Rim Glow
   context.save();
   context.strokeStyle = '#02040a';
   context.lineWidth = 3 * s;
@@ -1063,7 +1025,6 @@ function drawOuterMazeDepth(context, offsetX, offsetY, mazeWidth, mazeHeight, ti
   context.shadowOffsetX = 0;
   context.shadowOffsetY = 0;
 
-  // 4. Concentric Abyss Depth Lines
   const abyssRings = [
     [18, 0.22],
     [38, 0.15],
@@ -1082,7 +1043,6 @@ function drawOuterMazeDepth(context, offsetX, offsetY, mazeWidth, mazeHeight, ti
     context.strokeRect(left - dist, top - dist, mazeWidth + dist * 2, mazeHeight + dist * 2);
   }
 
-  // 5. Directional Edge Rim Highlights (lineWidth = 2)
   context.lineWidth = 2;
 
   const topRimGrad = context.createLinearGradient(left, top, right, top);
@@ -1125,7 +1085,6 @@ function drawOuterMazeDepth(context, offsetX, offsetY, mazeWidth, mazeHeight, ti
   context.lineTo(left, bottom);
   context.stroke();
 
-  // 6. Sparse Outer Space Motes (skip when lowEffects is active)
   if (!lowEffects) {
     const moteGrid = 190;
     const minGx = Math.floor((camX - viewRadius - left) / moteGrid);
@@ -1149,7 +1108,6 @@ function drawOuterMazeDepth(context, offsetX, offsetY, mazeWidth, mazeHeight, ti
         const mx = left + gx * moteGrid + r1 * moteGrid;
         const my = top + gy * moteGrid + r2 * moteGrid;
 
-        // Strictly outside [0, mazeWidth] x [0, mazeHeight]
         if (mx >= left && mx <= right && my >= top && my <= bottom) continue;
 
         const twinkle = 0.72 + 0.28 * Math.sin(now * 0.0014 + gx * 1.7 + gy * 2.3);
@@ -1753,14 +1711,56 @@ const GAME_TIPS = [
   "In Daily Challenge, every wall collision adds a +2.0s penalty to your final time!",
   "Larger multiplayer grids award massive doubled coin multipliers for 1st place!",
   "Tap the top-right minimap anytime to open the zoomable full maze map.",
-  "Top-100 leaderboards pay out daily for Daily Challenge and weekly for Campaign levels!"
+  "Top-100 leaderboards pay out daily for Daily Challenge and weekly for Campaign levels!",
+  "Feather the gas before tight corners so momentum doesn't push you into inner bevel walls.",
+  "Use reverse gear briefly when wedged in a dead end instead of spinning against the curb.",
+  "In Night Drive, your headlight beam cuts through the dark—watch the centerline dashes to stay on track.",
+  "The minimap is disabled in Night Drive, so remember your route and check junctions carefully.",
+  "Follow your blue trail on the full map to spot dead ends you have already cleared.",
+  "Reposition your steering and pedal controls anytime from Pause or Settings for a more comfortable grip.",
+  "Smooth steering inputs keep your speed higher through alternating blue-and-yellow curb turns.",
+  "Check the grid size and coin multiplier before joining a multiplayer queue so you match your comfort level.",
+  "Dead ends often branch off right after a straightaway—brake early if a corridor looks too long without turns.",
+  "Consistent clean runs in Daily Challenge beat raw speed whenever wall bumps rack up +2s penalties."
 ];
 
+let lastTipIndex = -1;
+
 function getRandomTip() {
-  return GAME_TIPS[Math.floor(Math.random() * GAME_TIPS.length)];
+  if (!GAME_TIPS.length) return '';
+  if (GAME_TIPS.length === 1) return GAME_TIPS[0];
+  let idx = Math.floor(Math.random() * GAME_TIPS.length);
+  if (idx === lastTipIndex) {
+    idx = (idx + 1) % GAME_TIPS.length;
+  }
+  lastTipIndex = idx;
+  return GAME_TIPS[idx];
+}
+
+function setCountdownDisplay(label) {
+  const numElem = document.getElementById('countdown-number');
+  if (!numElem) return;
+  numElem.textContent = String(label);
+  numElem.style.opacity = '1';
+  numElem.style.visibility = 'visible';
+  numElem.style.transform = 'scale(1.12)';
+  setTimeout(() => {
+    if (numElem) numElem.style.transform = 'scale(1)';
+  }, 120);
 }
 
 function prepareAndStartLevel(mazeConfig) {
+  if (countdownTimerId) {
+    clearInterval(countdownTimerId);
+    countdownTimerId = null;
+  }
+  if (animFrameId) {
+    cancelAnimationFrame(animFrameId);
+    animFrameId = null;
+  }
+  gameActive = false;
+  isPaused = false;
+
   currentMaze = getOrGenerateMaze(mazeConfig);
   ensureMazeChunkCache(currentMaze, TILE_SIZE);
 
@@ -1787,29 +1787,53 @@ function prepareAndStartLevel(mazeConfig) {
   inputs.steerRight = false;
 
   document.querySelectorAll('[id^="modal-"]').forEach(m => m.classList.add('hidden'));
+  if (typeof window.refreshMenuMazeBackground === 'function') {
+    window.refreshMenuMazeBackground();
+  }
+
+  resizeCanvas();
+  renderWorld(performance.now());
 
   const countdownModal = document.getElementById('modal-countdown');
-  const numElem = document.getElementById('countdown-number');
   const tipElem = document.getElementById('countdown-tip-text');
 
-  tipElem.innerText = getRandomTip();
-  countdownModal.classList.remove('hidden');
+  if (tipElem) {
+    tipElem.innerText = getRandomTip();
+  }
 
   let count = 3;
-  numElem.innerText = count;
-  audioEngine.playCountdownTick(count);
+  setCountdownDisplay(count);
 
-  const timer = setInterval(() => {
+  if (countdownModal) {
+    countdownModal.classList.remove('hidden');
+    countdownModal.style.display = 'flex';
+    countdownModal.style.opacity = '1';
+    countdownModal.style.visibility = 'visible';
+  }
+
+  if (typeof audioEngine !== 'undefined' && audioEngine && typeof audioEngine.playCountdownTick === 'function') {
+    audioEngine.playCountdownTick(count);
+  }
+
+  countdownTimerId = setInterval(() => {
     count--;
     if (count > 0) {
-      numElem.innerText = count;
-      audioEngine.playCountdownTick(count);
+      setCountdownDisplay(count);
+      if (typeof audioEngine !== 'undefined' && audioEngine && typeof audioEngine.playCountdownTick === 'function') {
+        audioEngine.playCountdownTick(count);
+      }
     } else if (count === 0) {
-      numElem.innerText = "GO!";
-      audioEngine.playLaunchGoSound();
+      setCountdownDisplay("GO!");
+      if (typeof audioEngine !== 'undefined' && audioEngine && typeof audioEngine.playLaunchGoSound === 'function') {
+        audioEngine.playLaunchGoSound();
+      }
     } else {
-      clearInterval(timer);
-      countdownModal.classList.add('hidden');
+      clearInterval(countdownTimerId);
+      countdownTimerId = null;
+      if (countdownModal) {
+        countdownModal.classList.add('hidden');
+        countdownModal.style.display = '';
+      }
       startGameLoop();
     }
   }, 1000);
@@ -2079,6 +2103,8 @@ function drawNameTag(context, label, x, y, bgColor = 'rgba(15, 23, 42, 0.85)', t
 }
 
 function renderWorld(now = performance.now()) {
+  if (!currentMaze) return;
+
   ctx.fillStyle = MAZE_THEME.outerVoid;
   ctx.fillRect(0, 0, canvas.width, canvas.height);
 
