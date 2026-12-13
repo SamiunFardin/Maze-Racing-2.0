@@ -1740,7 +1740,24 @@ function getRandomTip() {
 function setCountdownDisplay(label) {
   const numElem = document.getElementById('countdown-number');
   if (!numElem) return;
-  numElem.textContent = String(label);
+  const text = String(label);
+  numElem.textContent = text;
+  numElem.style.display = 'inline-flex';
+  numElem.style.alignItems = 'center';
+  numElem.style.justifyContent = 'center';
+  numElem.style.minWidth = text.length > 1 ? '180px' : '120px';
+  numElem.style.minHeight = '92px';
+  numElem.style.padding = '0 20px';
+  numElem.style.fontSize = text.length > 1 ? '56px' : '72px';
+  numElem.style.lineHeight = '1.05';
+  numElem.style.fontWeight = '900';
+  numElem.style.fontStyle = 'italic';
+  numElem.style.color = '#fbbf24';
+  numElem.style.background = 'transparent';
+  numElem.style.border = 'none';
+  numElem.style.boxShadow = '0 4px 24px rgba(245, 158, 11, 0.45)';
+  numElem.style.textShadow = '0 4px 20px rgba(0, 0, 0, 0.85)';
+  numElem.style.whiteSpace = 'nowrap';
   numElem.style.opacity = '1';
   numElem.style.visibility = 'visible';
   numElem.style.transform = 'scale(1.12)';
