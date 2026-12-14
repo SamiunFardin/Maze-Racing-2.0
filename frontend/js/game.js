@@ -1707,6 +1707,7 @@ function setupControlDragging() {
 }
 
 const GAME_TIPS = [
+  "Use Pause if you need time to check the map or adjust your setup.",
   "Upgrade your car from the garage for better performance and higher top speeds!",
   "In Daily Challenge, every wall collision adds a +2.0s penalty to your final time!",
   "Larger multiplayer grids award massive doubled coin multipliers for 1st place!",
@@ -1745,18 +1746,20 @@ function setCountdownDisplay(label) {
   numElem.style.display = 'inline-flex';
   numElem.style.alignItems = 'center';
   numElem.style.justifyContent = 'center';
-  numElem.style.minWidth = text.length > 1 ? '180px' : '120px';
-  numElem.style.minHeight = '92px';
+  numElem.style.minWidth = text.length > 1 ? '190px' : '120px';
+  numElem.style.minHeight = '96px';
   numElem.style.padding = '0 20px';
-  numElem.style.fontSize = text.length > 1 ? '56px' : '72px';
-  numElem.style.lineHeight = '1.05';
+  numElem.style.fontSize = text.length > 1 ? '62px' : '76px';
+  numElem.style.lineHeight = '1.02';
   numElem.style.fontWeight = '900';
   numElem.style.fontStyle = 'italic';
-  numElem.style.color = '#fbbf24';
-  numElem.style.background = 'transparent';
-  numElem.style.border = 'none';
-  numElem.style.boxShadow = '0 4px 24px rgba(245, 158, 11, 0.45)';
-  numElem.style.textShadow = '0 4px 20px rgba(0, 0, 0, 0.85)';
+  numElem.style.letterSpacing = '0.03em';
+  numElem.style.backgroundImage = 'linear-gradient(180deg, #ffd84d 0%, #c89b24 47%, #58667a 53%, #9aa9bd 100%)';
+  numElem.style.webkitBackgroundClip = 'text';
+  numElem.style.backgroundClip = 'text';
+  numElem.style.color = 'transparent';
+  numElem.style.webkitTextFillColor = 'transparent';
+  numElem.style.filter = 'drop-shadow(0 4px 14px rgba(0, 0, 0, 0.85))';
   numElem.style.whiteSpace = 'nowrap';
   numElem.style.opacity = '1';
   numElem.style.visibility = 'visible';
@@ -1824,6 +1827,9 @@ function prepareAndStartLevel(mazeConfig) {
   if (countdownModal) {
     countdownModal.classList.remove('hidden');
     countdownModal.style.display = 'flex';
+    countdownModal.style.background = 'rgba(3, 8, 18, 0.78)';
+    countdownModal.style.backdropFilter = 'blur(6px)';
+    countdownModal.style.webkitBackdropFilter = 'blur(6px)';
     countdownModal.style.opacity = '1';
     countdownModal.style.visibility = 'visible';
   }
